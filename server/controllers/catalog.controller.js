@@ -1,3 +1,4 @@
+import { CORE_FIELD_NAMES } from '../services/provision.service.js';
 import mongoose from 'mongoose';
 import {
   Product,
@@ -171,9 +172,7 @@ export async function createField(req, res, next) {
     const { pid, accountId, match } = await scopeFilter(req);
     const name = String(b.name || '').trim().toLowerCase().replace(/[^a-z0-9_]/g, '');
     if (!name) return res.status(400).json({ error: 'Enter a field name (English).' });
-    if (['name', 'phone', 'address'].includes(name)) {
-      return res.status(400).json({ error: 'This name is reserved for a core field.' });
-    }
+    const isCore = CORE_FIELD_NAMES.includes(name); // only reachable if the funnel lacks it (unique check below)
     // Name must be unique within this funnel.
     if (await FormField.findOne({ ...match, name })) return res.status(400).json({ error: 'A field with this name already exists.' });
     if (!FIELD_TYPES.includes(b.type)) return res.status(400).json({ error: 'Invalid type.' });
@@ -187,10 +186,10 @@ export async function createField(req, res, next) {
       type: b.type,
       options: Array.isArray(b.options) ? b.options.filter(Boolean) : [],
       placeholder: b.placeholder || '',
-      required: !!b.required,
-      active: b.active !== false,
+      required: isCore || !!b.required,
+      active: isCore || b.active !== false,
       order: (last?.order || 0) + 1,
-      isCore: false,
+      isCore,
     });
     res.status(201).json({ ok: true, field });
   } catch (err) {
@@ -203,6 +202,23 @@ export async function updateField(req, res, next) {
     const b = req.body || {};
     const field = await FormField.findOne({ _id: req.params.id, accountId: acct(req) });
     if (!field) return res.status(404).json({ error: 'Field not found.' });
+
+    // Turn an existing field into a missing core field (e.g. a funnel whose
+    // phone field was created under another name). Orders read customer details
+    // from the core names, so this is what makes such a funnel able to sell.
+    if (b.coreRole && !field.isCore) {
+      if (!CORE_FIELD_NAMES.includes(b.coreRole)) return res.status(400).json({ error: 'Invalid core field.' });
+      if (!['text', 'number', 'textarea'].includes(field.type)) {
+        return res.status(400).json({ error: 'Only a text field can hold this.' });
+      }
+      const taken = await FormField.findOne({ accountId: acct(req), productId: field.productId, name: b.coreRole, _id: { $ne: field._id } });
+      if (taken) return res.status(400).json({ error: 'This funnel already has that field.' });
+      field.name = b.coreRole;
+      field.isCore = true;
+      field.required = true;
+      field.active = true;
+      if (field.type === 'number') field.type = 'text'; // a number input drops the phone's leading 0
+    }
 
     // Core fields: only label + placeholder are editable (name/type/required
     // stay fixed because order + tracking depend on them).

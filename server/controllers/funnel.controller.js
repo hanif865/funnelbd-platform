@@ -1,3 +1,4 @@
+import { ensureCheckoutBasics } from '../services/provision.service.js';
 import mongoose from 'mongoose';
 import { Product, Offer, FormField, DeliveryZone, Order } from '../models/index.js';
 import { getDefaultProductId } from '../services/catalog.cache.js';
@@ -121,6 +122,8 @@ export async function createFunnel(req, res, next) {
     if (defPid && String(defPid) !== String(product._id)) {
       await copyCatalog(defPid, product._id, accountId, { includeOffers: false });
     }
+    // An account's first funnel has nothing to copy from.
+    await ensureCheckoutBasics(accountId, product._id);
     await ensureOffer(product._id, accountId, name);
 
     res.status(201).json({ ok: true, funnel: product });

@@ -7,6 +7,37 @@ import { setSetting } from './settings.service.js';
  * fields plus size/colour, two delivery zones and one offer. All stamped with
  * the account. Customer-facing copy stays in Bangla; the owner edits it after.
  */
+// What a checkout cannot work without: an order needs a customer name, phone and
+// address, and a delivery zone to price against.
+export const CORE_FIELD_NAMES = ['name', 'phone', 'address'];
+const CORE_FIELDS = [
+  { label: 'আপনার নাম', name: 'name', type: 'text', placeholder: 'পুরো নাম লিখুন' },
+  { label: 'মোবাইল নম্বর', name: 'phone', type: 'text', placeholder: '01XXXXXXXXX' },
+  { label: 'সম্পূর্ণ ঠিকানা', name: 'address', type: 'textarea', placeholder: 'গ্রাম/বাসা, থানা, জেলা' },
+];
+
+/**
+ * Give a funnel whichever checkout basics it lacks: the core form fields, and
+ * delivery zones if it has none. Existing fields and zones are left alone.
+ */
+export async function ensureCheckoutBasics(accountId, productId) {
+  const existing = await FormField.find({ accountId, productId }).select('name order').lean();
+  const have = new Set(existing.map((f) => f.name));
+  const lastOrder = Math.max(0, ...existing.map((f) => f.order || 0));
+  const missing = CORE_FIELDS.filter((f) => !have.has(f.name));
+  if (missing.length) {
+    await FormField.create(
+      missing.map((f, i) => ({ ...f, accountId, productId, required: true, active: true, isCore: true, order: lastOrder + i + 1 }))
+    );
+  }
+  if (!(await DeliveryZone.exists({ accountId, productId }))) {
+    await DeliveryZone.create([
+      { accountId, productId, name: 'ঢাকার ভিতরে', charge: 60, isDefault: true, active: true, order: 1 },
+      { accountId, productId, name: 'ঢাকার বাইরে', charge: 120, isDefault: false, active: true, order: 2 },
+    ]);
+  }
+}
+
 export async function provisionStarterFunnel(accountId, { name = 'আমার প্রোডাক্ট' } = {}) {
   const product = await Product.create({
     accountId,
@@ -19,16 +50,7 @@ export async function provisionStarterFunnel(accountId, { name = 'আমার �
     },
   });
 
-  await FormField.create([
-    { accountId, productId: product._id, label: 'আপনার নাম', name: 'name', type: 'text', placeholder: 'পুরো নাম লিখুন', required: true, active: true, order: 1, isCore: true },
-    { accountId, productId: product._id, label: 'মোবাইল নম্বর', name: 'phone', type: 'text', placeholder: '01XXXXXXXXX', required: true, active: true, order: 2, isCore: true },
-    { accountId, productId: product._id, label: 'সম্পূর্ণ ঠিকানা', name: 'address', type: 'textarea', placeholder: 'গ্রাম/বাসা, থানা, জেলা', required: true, active: true, order: 3, isCore: true },
-  ]);
-
-  await DeliveryZone.create([
-    { accountId, productId: product._id, name: 'ঢাকার ভিতরে', charge: 60, isDefault: true, active: true, order: 1 },
-    { accountId, productId: product._id, name: 'ঢাকার বাইরে', charge: 120, isDefault: false, active: true, order: 2 },
-  ]);
+  await ensureCheckoutBasics(accountId, product._id);
 
   await Offer.create({ accountId, productId: product._id, title: '১ পিস', price: 0, quantity: 1, isDefault: true, active: true, order: 1 });
 
@@ -44,4 +66,4 @@ export async function provisionStarterFunnel(accountId, { name = 'আমার �
   return product;
 }
 
-export default { provisionStarterFunnel };
+export default { provisionStarterFunnel, ensureCheckoutBasics, CORE_FIELD_NAMES };

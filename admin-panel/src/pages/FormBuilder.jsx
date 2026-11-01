@@ -8,6 +8,7 @@ const TYPES = [
   { v: 'radio', l: 'Radio' }, { v: 'select', l: 'Dropdown' }, { v: 'checkbox', l: 'Checkbox' },
 ];
 const blank = { label: '', name: '', type: 'text', options: [], placeholder: '', required: false, active: true };
+const CORE = [['name', 'Customer name'], ['phone', 'Mobile number'], ['address', 'Address']];
 
 export default function FormBuilder() {
   const fapi = useFunnelApi();
@@ -43,6 +44,8 @@ export default function FormBuilder() {
     catch (e) { setMsg(e.message); }
   }
 
+  const missingCore = fields.length ? CORE.filter(([n]) => !fields.some((f) => f.name === n)) : [];
+
   return (
     <div>
       <div className="page-head">
@@ -54,6 +57,12 @@ export default function FormBuilder() {
       <div className="builder-grid">
         <div className="card">
           <h3>Fields</h3>
+          {missingCore.length > 0 && (
+            <p className="err">
+              Customers cannot order yet: this funnel has no {missingCore.map(([, l]) => l.toLowerCase()).join(', ')} field.
+              Edit the matching field below and choose what it is for, or add a new field named {missingCore.map(([n]) => n).join(', ')}.
+            </p>
+          )}
           <p className="muted" style={{ marginTop: 0 }}>Core fields (name / phone / address) are locked — only the label can be changed.</p>
           {fields.map((f, i) => (
             <div className={'field-row' + (f.active ? '' : ' inactive')} key={f._id}>
@@ -94,12 +103,12 @@ export default function FormBuilder() {
         </div>
       </div>
 
-      {editing && <FieldModal field={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); }} />}
+      {editing && <FieldModal field={editing} missingCore={missingCore} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); }} />}
     </div>
   );
 }
 
-function FieldModal({ field, onClose, onSaved }) {
+function FieldModal({ field, missingCore, onClose, onSaved }) {
   const fapi = useFunnelApi();
   const isNew = !field._id;
   const [f, setF] = useState({ ...field, optionsText: (field.options || []).join('\n') });
@@ -113,6 +122,7 @@ function FieldModal({ field, onClose, onSaved }) {
       label: f.label, name: f.name, type: f.type,
       options: hasOptions ? f.optionsText.split('\n').map((s) => s.trim()).filter(Boolean) : [],
       placeholder: f.placeholder, required: !!f.required, active: f.active !== false,
+      coreRole: f.coreRole || undefined,
     };
     try {
       if (isNew) await fapi('/fields', { method: 'POST', body });
@@ -127,6 +137,15 @@ function FieldModal({ field, onClose, onSaved }) {
       <div className="modal-box" onClick={(e) => e.stopPropagation()}>
         <div className="modal-head"><h3>{isNew ? 'New field' : (f.isCore ? 'Core field (limited editing)' : 'Edit field')}</h3><button className="btn-ghost" onClick={onClose}><Icon name="x" size={16} /></button></div>
         <div className="fld"><label>Label (what the customer sees)</label><input value={f.label} onChange={(e) => setF({ ...f, label: e.target.value })} /></div>
+        {!isNew && !f.isCore && missingCore.length > 0 && (
+          <div className="fld">
+            <label>This field is for</label>
+            <select value={f.coreRole || ''} onChange={(e) => setF({ ...f, coreRole: e.target.value })}>
+              <option value="">Something else</option>
+              {missingCore.map(([n, l]) => <option key={n} value={n}>{l}</option>)}
+            </select>
+          </div>
+        )}
         {!f.isCore && (
           <>
             <div className="fld"><label>Field name (English, unique)</label>

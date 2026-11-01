@@ -343,7 +343,10 @@
         }
         if (data.errors) {
           showErrors(data.errors);
-          message(data.message || 'ফর্মে কিছু ভুল আছে, ঠিক করে আবার চেষ্টা করুন।', 'error');
+          var zoneProblem = data.errors.deliveryZoneId
+            ? 'এই মুহূর্তে অর্ডার নেওয়া যাচ্ছে না — ডেলিভারি এলাকা পাওয়া যায়নি। অনুগ্রহ করে আমাদের কল করুন।'
+            : '';
+          message(zoneProblem || data.message || 'ফর্মে কিছু ভুল আছে, ঠিক করে আবার চেষ্টা করুন।', 'error');
           return;
         }
         message(data.error || 'কিছু একটা সমস্যা হয়েছে, আবার চেষ্টা করুন।', 'error');

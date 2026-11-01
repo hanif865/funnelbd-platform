@@ -1,6 +1,8 @@
 import { nanoid } from 'nanoid';
 import { Order, Counter, IncompleteOrder } from '../models/index.js';
 import { getSettings, getFunnelSetting } from './settings.service.js';
+import { CORE_FIELD_NAMES } from './provision.service.js';
+import { reportError } from './systemErrors.js';
 import { getCatalog, getFunnelFields, findActiveOffer, findActiveZone } from './catalog.cache.js';
 import { normalizePhone, isValidBDPhone } from '../utils/phone.js';
 
@@ -71,6 +73,14 @@ export async function calculatePricing({ offer: offerIn, offerId, quantity, deli
  */
 export async function validateFields(fields = {}, productId = null, accountId = null) {
   const defs = productId ? await getFunnelFields(accountId, productId) : (await getCatalog(accountId)).fields;
+  // A funnel without these can't produce a valid order. Stop with a clear reason
+  // instead of failing later as a raw database validation error.
+  const missingCore = CORE_FIELD_NAMES.filter((n) => !defs.some((d) => d.name === n));
+  if (missingCore.length) {
+    reportError('checkout:fields', new Error(`Funnel ${productId} cannot take orders: no "${missingCore.join('", "')}" field. Fix it under Checkout form.`));
+    throw new OrderValidationError('এই মুহূর্তে অর্ডার নেওয়া যাচ্ছে না — অনুগ্রহ করে আমাদের কল করুন।', { _: 'config' });
+  }
+
   const errors = {};
   const customer = {};
   const customFields = {};

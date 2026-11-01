@@ -40,6 +40,9 @@ export default function Delivery() {
 
       <div className="card">
         <h3>Delivery zones</h3>
+        {zones.length === 0 && (
+          <p className="err">Customers cannot order from this funnel until it has at least one delivery zone.</p>
+        )}
         {zones.map((z) => (
           <div className="zone-edit" key={z._id}>
             <input value={z.name} onChange={(e) => setZones(zones.map((x) => x._id === z._id ? { ...x, name: e.target.value } : x))} onBlur={() => updateZone(z._id, { name: z.name })} />
