@@ -4,7 +4,7 @@ import { getSmsConfig, SMS_DEFAULTS } from '../services/sms.service.js';
 import { getCourierConfig, saveCourierConfig, COURIER_DEFAULTS } from '../services/courier.service.js';
 import { normalizeStoreInfo } from '../services/storeInfo.js';
 import { getDefaultProductId } from '../services/catalog.cache.js';
-import { ORDER_CALL_KEY, getOrderCallConfig, normalizeOrderCall, getOrderCallStats } from '../services/orderCall.service.js';
+import { ORDER_CALL_KEY, DEFAULT_TEXTS, getOrderCallConfig, normalizeOrderCall, getOrderCallStats } from '../services/orderCall.service.js';
 
 // The tenant this request belongs to (set by auth middleware).
 function acct(req) {
@@ -171,7 +171,7 @@ export async function getOrderCallSettings(req, res, next) {
       getOrderCallConfig(pid, accountId),
       getOrderCallStats(pid, accountId),
     ]);
-    res.json({ orderCall, stats });
+    res.json({ orderCall, stats, defaultTexts: DEFAULT_TEXTS });
   } catch (err) {
     next(err);
   }

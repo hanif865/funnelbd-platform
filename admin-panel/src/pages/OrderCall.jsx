@@ -14,16 +14,18 @@ export default function OrderCall() {
   const fapi = useFunnelApi();
   const [cfg, setCfg] = useState(null);
   const [stats, setStats] = useState(null);
+  const [defaults, setDefaults] = useState({});
   const [msg, setMsg] = useState(null);
   const [busy, setBusy] = useState(false);
 
-  function apply(d) { setCfg(d.orderCall); setStats(d.stats); }
+  function apply(d) { setCfg(d.orderCall); setStats(d.stats); setDefaults(d.defaultTexts || {}); }
   useEffect(() => {
     setCfg(null);
     fapi('/order-call').then(apply).catch((e) => setMsg({ type: 'err', text: e.message }));
   }, [fapi]);
 
   const upd = (patch) => setCfg((c) => ({ ...c, ...patch }));
+  const updText = (key, value) => setCfg((c) => ({ ...c, texts: { ...c.texts, [key]: value } }));
 
   async function save() {
     setBusy(true); setMsg(null);
@@ -77,9 +79,28 @@ export default function OrderCall() {
           <input id="oc-name" value={cfg.callerName} maxLength={60} onChange={(e) => upd({ callerName: e.target.value })} placeholder="e.g. Khaleshaat" />
         </div>
         <div className="fld">
+          <label htmlFor="oc-phone">Caller number</label>
+          <p className="fld-hint">Shown under the name. Use your own support number. Left blank, the first helpline number from Settings is shown.</p>
+          <input id="oc-phone" value={cfg.callerPhone || ''} maxLength={20} inputMode="tel" onChange={(e) => upd({ callerPhone: e.target.value })} placeholder="01XXXXXXXXX" />
+        </div>
+        <div className="fld">
           <label>Caller photo (optional)</label>
           <ImageUploader value={cfg.callerImage} onChange={(url) => upd({ callerImage: url })} />
         </div>
+
+        {TEXT_GROUPS.map((group) => (
+          <div key={group.title}>
+            <h4>{group.title}</h4>
+            <div className="two-col">
+              {group.fields.map(([key, label]) => (
+                <div className="fld" key={key}>
+                  <label htmlFor={'oc-t-' + key}>{label}</label>
+                  <input id={'oc-t-' + key} maxLength={120} value={cfg.texts?.[key] || ''} placeholder={defaults[key] || ''} onChange={(e) => updText(key, e.target.value)} />
+                </div>
+              ))}
+            </div>
+          </div>
+        ))}
 
         <div className="save-bar">
           <button className="btn-primary" onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
@@ -98,6 +119,26 @@ export default function OrderCall() {
     </div>
   );
 }
+
+// Every customer-facing line on the screen. Blank = the default in the placeholder.
+const TEXT_GROUPS = [
+  {
+    title: 'While ringing',
+    fields: [['ringing', 'Status line'], ['accept', 'Answer button'], ['decline', 'Decline button'], ['defaultName', 'Name if no caller name is set']],
+  },
+  {
+    title: 'During the call',
+    fields: [['answerPrompt', 'Prompt after the voice ends'], ['totalLabel', 'Label before the total'], ['confirm', 'Confirm button'], ['cancel', 'Cancel button'], ['later', 'Skip link']],
+  },
+  {
+    title: 'When cancelling',
+    fields: [['cancelAsk', 'Are-you-sure question'], ['cancelBack', 'Go back button'], ['cancelYes', 'Yes, cancel button']],
+  },
+  {
+    title: 'After answering',
+    fields: [['thanksConfirmed', 'Message after confirming'], ['thanksCancelled', 'Message after cancelling'], ['sendFailed', 'Message if sending fails']],
+  },
+];
 
 const pct = (n, of) => (of ? Math.round((n / of) * 100) + '%' : '—');
 

@@ -432,7 +432,8 @@
     audio.preload = 'auto';
     audio.src = call.audioUrl;
 
-    var name = call.callerName || 'অর্ডার কনফার্মেশন';
+    var t = call.texts;
+    var name = call.callerName || t.defaultName;
     var root = callEl('div', 'oc-backdrop');
     root.setAttribute('role', 'dialog');
     root.setAttribute('aria-modal', 'true');
@@ -447,11 +448,12 @@
     } else {
       avatar.textContent = name.charAt(0);
     }
-    var stateEl = callEl('p', 'oc-state', 'অর্ডার কনফার্মেশন কল আসছে…');
+    var stateEl = callEl('p', 'oc-state', t.ringing);
     var body = callEl('div', 'oc-body');
     var actions = callEl('div', 'oc-actions');
     card.appendChild(avatar);
     card.appendChild(callEl('h2', 'oc-name', name));
+    if (call.callerPhone) card.appendChild(callEl('p', 'oc-phone', call.callerPhone));
     card.appendChild(stateEl);
     card.appendChild(body);
     card.appendChild(actions);
@@ -479,15 +481,15 @@
     }
     function askAnswer() {
       setActions([
-        callBtn('oc-decline', 'বাতিল করুন', askCancel),
-        callBtn('oc-accept', 'কনফার্ম করুন', function () { respond('confirmed'); }),
+        callBtn('oc-decline', t.cancel, askCancel),
+        callBtn('oc-accept', t.confirm, function () { respond('confirmed'); }),
       ]);
     }
     function askCancel() {
-      stateEl.textContent = 'আপনি কি সত্যিই অর্ডারটি বাতিল করতে চান?';
+      stateEl.textContent = t.cancelAsk;
       setActions([
-        callBtn('oc-neutral', 'না, ফিরে যাই', function () { stateEl.textContent = 'আপনার উত্তর দিন'; askAnswer(); }),
-        callBtn('oc-decline', 'হ্যাঁ, বাতিল করুন', function () { respond('cancelled'); }),
+        callBtn('oc-neutral', t.cancelBack, function () { stateEl.textContent = t.answerPrompt; askAnswer(); }),
+        callBtn('oc-decline', t.cancelYes, function () { respond('cancelled'); }),
       ]);
     }
     function respond(action) {
@@ -495,14 +497,12 @@
       postCallEvent(call.token, action).then(function () {
         endAudio();
         card.classList.add('done');
-        stateEl.textContent = action === 'confirmed'
-          ? 'ধন্যবাদ! আপনার উত্তর আমরা পেয়েছি।'
-          : 'আপনার অনুরোধ আমরা পেয়েছি। আমাদের প্রতিনিধি যোগাযোগ করবেন।';
+        stateEl.textContent = action === 'confirmed' ? t.thanksConfirmed : t.thanksCancelled;
         setActions([]);
         body.innerHTML = '';
         setTimeout(close, 2500);
       }).catch(function () {
-        stateEl.textContent = 'পাঠানো যায়নি — আবার চেষ্টা করুন।';
+        stateEl.textContent = t.sendFailed;
         askAnswer();
       });
     }
@@ -520,21 +520,21 @@
       }
       tick();
       clock = setInterval(tick, 1000);
-      audio.addEventListener('ended', function () { clearInterval(clock); stateEl.textContent = 'আপনার উত্তর দিন'; });
+      audio.addEventListener('ended', function () { clearInterval(clock); stateEl.textContent = t.answerPrompt; });
 
       if (data.summary) body.appendChild(callEl('p', 'oc-summary', data.summary));
-      if (data.total) body.appendChild(callEl('p', 'oc-total', 'মোট: ' + money(data.total)));
-      var later = callBtn('oc-later', 'এখন না', close);
+      if (data.total) body.appendChild(callEl('p', 'oc-total', t.totalLabel + ' ' + money(data.total)));
+      var later = callBtn('oc-later', t.later, close);
       card.appendChild(later);
       askAnswer();
     }
 
     setActions([
-      callBtn('oc-decline', 'কেটে দিন', function () {
+      callBtn('oc-decline', t.decline, function () {
         postCallEvent(call.token, 'declined').catch(function () {});
         close();
       }),
-      callBtn('oc-accept', 'রিসিভ করুন', accept),
+      callBtn('oc-accept', t.accept, accept),
     ]);
   }
 

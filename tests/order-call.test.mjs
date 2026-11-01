@@ -2,6 +2,7 @@
 import { callController as call, makeT, mongoose } from './_harness.mjs';
 import { Order } from '../server/models/index.js';
 import {
+  DEFAULT_TEXTS,
   normalizeOrderCall,
   isOrderCallActive,
   startOrderCall,
@@ -88,6 +89,21 @@ export default {
     await recordOrderCallEvent(s2.token, 'cancelled');
     const cancelled = await Order.findById(c2._id).lean();
     ok(cancelled.orderCall.response === 'cancelled' && cancelled.status === 'new', 'cancel recorded, status still new');
+
+    // ── Editable wording + caller number ────────────────────────────────────
+    const cleaned = normalizeOrderCall({ callerPhone: '<b>01711-000000</b>', texts: { accept: '  Pick up  ', decline: '   ', hacked: 'x', ringing: 'y'.repeat(300) } });
+    ok(cleaned.callerPhone === '01711-000000', 'caller number keeps only phone characters');
+    ok(cleaned.texts.accept === 'Pick up' && !('decline' in cleaned.texts) && !('hacked' in cleaned.texts), 'blank + unknown text keys dropped');
+    ok(cleaned.texts.ringing.length === 120, 'long text clipped');
+
+    await setFunnelSetting('storeInfo', productId, accountId, { phones: [{ number: '01811000000' }] });
+    await setFunnelSetting('orderCall', productId, accountId, { enabled: true, audioUrl, texts: { accept: 'Pick up' } });
+    const custom = await startOrderCall(await makeOrder(accountId, productId));
+    ok(custom.texts.accept === 'Pick up', 'custom text reaches the customer');
+    ok(custom.texts.decline === DEFAULT_TEXTS.decline, 'blank text keeps the default');
+    ok(custom.callerPhone === '01811000000', 'caller number falls back to the helpline');
+    await setFunnelSetting('orderCall', productId, accountId, { enabled: true, audioUrl, callerPhone: '01911000000' });
+    ok((await startOrderCall(await makeOrder(accountId, productId))).callerPhone === '01911000000', 'set caller number wins');
 
     // ── Stats + tenant isolation ────────────────────────────────────────────
     const stats = await getOrderCallStats(productId, accountId);

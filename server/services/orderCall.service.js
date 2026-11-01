@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import { nanoid } from 'nanoid';
 import { Order } from '../models/index.js';
 import { getFunnelSetting } from './settings.service.js';
+import { normalizeStoreInfo } from './storeInfo.js';
 
 /**
  * Order confirmation "call": right after checkout the landing page shows a
@@ -16,13 +17,50 @@ import { getFunnelSetting } from './settings.service.js';
  * so CRM sync, courier and pixel events are unaffected.
  */
 export const ORDER_CALL_KEY = 'orderCall';
-const DEFAULTS = { enabled: false, callerName: '', callerImage: '', audioUrl: '' };
+const DEFAULTS = { enabled: false, callerName: '', callerPhone: '', callerImage: '', audioUrl: '', texts: {} };
 const UPLOAD_URL = /^\/public\/uploads\/[\w.-]+$/;
+const MAX_TEXT = 120;
+
+/** Customer-facing wording. Each merchant can override any of it per funnel;
+ *  a blank field keeps the default. */
+export const DEFAULT_TEXTS = {
+  defaultName: 'অর্ডার কনফার্মেশন',
+  ringing: 'অর্ডার কনফার্মেশন কল আসছে…',
+  accept: 'রিসিভ করুন',
+  decline: 'কেটে দিন',
+  answerPrompt: 'আপনার উত্তর দিন',
+  confirm: 'কনফার্ম করুন',
+  cancel: 'বাতিল করুন',
+  later: 'এখন না',
+  totalLabel: 'মোট:',
+  cancelAsk: 'আপনি কি সত্যিই অর্ডারটি বাতিল করতে চান?',
+  cancelBack: 'না, ফিরে যাই',
+  cancelYes: 'হ্যাঁ, বাতিল করুন',
+  thanksConfirmed: 'ধন্যবাদ! আপনার উত্তর আমরা পেয়েছি।',
+  thanksCancelled: 'আপনার অনুরোধ আমরা পেয়েছি। আমাদের প্রতিনিধি যোগাযোগ করবেন।',
+  sendFailed: 'পাঠানো যায়নি — আবার চেষ্টা করুন।',
+};
 
 const NOTE_TEXT = {
   confirmed: 'Customer confirmed this order on the call screen.',
   cancelled: 'Customer asked to cancel this order on the call screen.',
 };
+
+/** Keep only known keys with a non-blank value. */
+function cleanTexts(raw) {
+  const out = {};
+  for (const key of Object.keys(DEFAULT_TEXTS)) {
+    const v = String(raw?.[key] ?? '').trim().slice(0, MAX_TEXT);
+    if (v) out[key] = v;
+  }
+  return out;
+}
+
+/** The first helpline number of a funnel, used when no caller number is set. */
+async function fallbackPhone(productId, accountId) {
+  const info = await getFunnelSetting('storeInfo', productId, accountId, null);
+  return normalizeStoreInfo(info).phone;
+}
 
 /** Sanitize a submitted config. Media must be our own uploads (rendered on the
  *  public page, so an arbitrary external URL is never accepted). */
@@ -31,6 +69,8 @@ export function normalizeOrderCall(raw = {}) {
   return {
     enabled: !!raw.enabled,
     callerName: String(raw.callerName || '').trim().slice(0, 60),
+    callerPhone: String(raw.callerPhone || '').replace(/[^\d+\-\s()]/g, '').trim().slice(0, 20),
+    texts: cleanTexts(raw.texts),
     callerImage: media(raw.callerImage),
     audioUrl: media(raw.audioUrl),
   };
@@ -59,7 +99,15 @@ export async function startOrderCall(order) {
     // answer for someone else's order by guessing an order number.
     const token = nanoid(24);
     await Order.updateOne({ _id: order._id }, { $set: { 'orderCall.token': token } });
-    return { token, callerName: cfg.callerName, callerImage: cfg.callerImage, audioUrl: cfg.audioUrl };
+    const accountId = order.accountId || null;
+    return {
+      token,
+      callerName: cfg.callerName,
+      callerPhone: cfg.callerPhone || (await fallbackPhone(order.productId, accountId)),
+      callerImage: cfg.callerImage,
+      audioUrl: cfg.audioUrl,
+      texts: { ...DEFAULT_TEXTS, ...cleanTexts(cfg.texts) },
+    };
   } catch (err) {
     console.error('[order-call] could not start:', err.message);
     return null;

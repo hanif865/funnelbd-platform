@@ -2171,6 +2171,7 @@ a {
 .oc-card.done .oc-avatar { border-color: #22c55e; }
 @keyframes oc-pulse { 0% { box-shadow: 0 0 0 0 rgba(59, 130, 246, .55); } 100% { box-shadow: 0 0 0 26px rgba(59, 130, 246, 0); } }
 .oc-name { margin: 0; font-size: 21px; font-weight: 700; color: #fff; }
+.oc-phone { margin: 4px 0 0; font-size: 15px; font-weight: 600; letter-spacing: .03em; color: #94a3b8; }
 .oc-state { margin: 8px 0 0; min-height: 22px; font-size: 15px; color: #cbd5e1; }
 .oc-body { margin-top: 14px; }
 .oc-body:empty { margin-top: 0; }
