@@ -57,6 +57,8 @@ import {
   updateGeneralSettings,
   getCourierSettings,
   updateCourierSettings,
+  getOrderCallSettings,
+  updateOrderCallSettings,
 } from '../controllers/settings.controller.js';
 import {
   listFunnels,
@@ -78,7 +80,7 @@ import {
   getAccount,
   setAccountStatus,
 } from '../controllers/superadmin.controller.js';
-import { handleUpload } from '../controllers/upload.controller.js';
+import { handleUpload, handleAudioUpload } from '../controllers/upload.controller.js';
 import { signup, checkSubdomain } from '../controllers/signup.controller.js';
 import { aiStatus, generateLanding } from '../controllers/ai.controller.js';
 import {
@@ -214,6 +216,11 @@ router.delete('/users/:id', requireAdmin, requireRole('admin'), deleteUser);
 
 // ── Image upload ─────────────────────────────────────
 router.post('/upload', requireAdmin, requireRole('admin'), handleUpload);
+router.post('/upload/audio', requireAdmin, requireRole('admin'), handleAudioUpload);
+
+// ── Order confirmation call screen ───────────────────
+router.get('/order-call', requireAdmin, requireRole('admin'), getOrderCallSettings);
+router.put('/order-call', requireAdmin, requireRole('admin'), updateOrderCallSettings);
 
 // ── System status (works even while the DB is down) ──
 router.get('/system/health', requireAdminToken, getHealth);

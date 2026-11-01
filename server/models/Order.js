@@ -106,6 +106,17 @@ const orderSchema = new mongoose.Schema(
       trackingCode: { type: String, default: '' },
     },
 
+    // Order confirmation "call" on the thank-you screen. Stored beside the order
+    // on purpose: the customer's answer never changes `status`.
+    orderCall: {
+      token: { type: String, select: false }, // the customer's credential — never sent to admin lists
+      shownAt: { type: Date, default: null },
+      acceptedAt: { type: Date, default: null },
+      declinedAt: { type: Date, default: null },
+      response: { type: String, enum: ['', 'confirmed', 'cancelled'], default: '' },
+      respondedAt: { type: Date, default: null },
+    },
+
     // Last revision applied from the CRM reverse-sync (stale updates ignored).
     crmRev: { type: Number, default: 0 },
   },
@@ -114,6 +125,7 @@ const orderSchema = new mongoose.Schema(
 
 orderSchema.index({ 'customer.phone': 1, createdAt: -1 });
 orderSchema.index({ status: 1, createdAt: -1 });
+orderSchema.index({ 'orderCall.token': 1 }, { sparse: true });
 orderSchema.index({ createdAt: -1 });
 
 export const Order = mongoose.model('Order', orderSchema);

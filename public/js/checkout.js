@@ -332,6 +332,9 @@
             });
           }
           showThankYou(data);
+          if (data.orderCall) {
+            setTimeout(function () { showOrderCall(data.orderCall, data); }, CALL_DELAY_MS);
+          }
           return;
         }
         if (data.duplicate) {
@@ -351,6 +354,188 @@
       .finally(function () {
         if (btn) { btn.disabled = false; btn.classList.remove('loading'); }
       });
+  }
+
+  // ── Order confirmation call screen ──
+  // A phone-call style screen shown over the thank-you page. Accepting it plays
+  // the merchant's voice file; the answer is stored beside the order. The
+  // thank-you page sits underneath, so however this ends the customer is fine.
+  var CALL_DELAY_MS = 1500;
+  var CALL_RING_MS = 30000;
+
+  function postCallEvent(token, event) {
+    return fetch('/api/order-call', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      keepalive: true,
+      body: JSON.stringify({ token: token, event: event }),
+    }).then(function (r) {
+      if (!r.ok) throw new Error('order-call ' + r.status);
+      return r.json();
+    });
+  }
+
+  // Ring tone generated in the browser (no file). Browsers may refuse sound
+  // before a tap on this screen — then it just stays silent, with vibration.
+  function startRinging() {
+    var ctx = null;
+    var gain = null;
+    var timer = null;
+    function burst() {
+      if (navigator.vibrate) { try { navigator.vibrate([500, 250, 500]); } catch (e) {} }
+      if (!gain) return;
+      gain.gain.setValueAtTime(0.06, ctx.currentTime);
+      gain.gain.setValueAtTime(0, ctx.currentTime + 1.2);
+    }
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) {
+        ctx = new AC();
+        gain = ctx.createGain();
+        gain.gain.value = 0;
+        gain.connect(ctx.destination);
+        [440, 480].forEach(function (hz) {
+          var osc = ctx.createOscillator();
+          osc.frequency.value = hz;
+          osc.connect(gain);
+          osc.start();
+        });
+        if (ctx.state === 'suspended') ctx.resume().catch(function () {});
+      }
+    } catch (e) { ctx = null; gain = null; }
+    burst();
+    timer = setInterval(burst, 3000);
+    return function stop() {
+      clearInterval(timer);
+      if (navigator.vibrate) { try { navigator.vibrate(0); } catch (e) {} }
+      if (ctx) { try { ctx.close(); } catch (e) {} }
+      ctx = null;
+      gain = null;
+    };
+  }
+
+  function callEl(tag, cls, text) {
+    var el = document.createElement(tag);
+    if (cls) el.className = cls;
+    if (text) el.textContent = text;
+    return el;
+  }
+  function callBtn(cls, text, onClick) {
+    var b = callEl('button', 'oc-btn ' + cls, text);
+    b.type = 'button';
+    b.addEventListener('click', onClick);
+    return b;
+  }
+
+  function showOrderCall(call, data) {
+    var audio = new Audio();
+    audio.preload = 'auto';
+    audio.src = call.audioUrl;
+
+    var name = call.callerName || 'অর্ডার কনফার্মেশন';
+    var root = callEl('div', 'oc-backdrop');
+    root.setAttribute('role', 'dialog');
+    root.setAttribute('aria-modal', 'true');
+    root.setAttribute('aria-label', name);
+    var card = callEl('div', 'oc-card ringing');
+    var avatar = callEl('div', 'oc-avatar');
+    if (call.callerImage) {
+      var img = callEl('img');
+      img.src = call.callerImage;
+      img.alt = '';
+      avatar.appendChild(img);
+    } else {
+      avatar.textContent = name.charAt(0);
+    }
+    var stateEl = callEl('p', 'oc-state', 'অর্ডার কনফার্মেশন কল আসছে…');
+    var body = callEl('div', 'oc-body');
+    var actions = callEl('div', 'oc-actions');
+    card.appendChild(avatar);
+    card.appendChild(callEl('h2', 'oc-name', name));
+    card.appendChild(stateEl);
+    card.appendChild(body);
+    card.appendChild(actions);
+    root.appendChild(card);
+    document.body.appendChild(root);
+
+    var stopRing = startRinging();
+    var ringTimer = setTimeout(close, CALL_RING_MS); // unanswered → "No answer" in admin
+    var clock = null;
+    postCallEvent(call.token, 'shown').catch(function () {});
+
+    function setActions(nodes) {
+      actions.innerHTML = '';
+      nodes.forEach(function (n) { actions.appendChild(n); });
+    }
+    function endAudio() {
+      clearInterval(clock);
+      try { audio.pause(); } catch (e) {}
+    }
+    function close() {
+      clearTimeout(ringTimer);
+      stopRing();
+      endAudio();
+      if (root.parentNode) root.parentNode.removeChild(root);
+    }
+    function askAnswer() {
+      setActions([
+        callBtn('oc-decline', 'বাতিল করুন', askCancel),
+        callBtn('oc-accept', 'কনফার্ম করুন', function () { respond('confirmed'); }),
+      ]);
+    }
+    function askCancel() {
+      stateEl.textContent = 'আপনি কি সত্যিই অর্ডারটি বাতিল করতে চান?';
+      setActions([
+        callBtn('oc-neutral', 'না, ফিরে যাই', function () { stateEl.textContent = 'আপনার উত্তর দিন'; askAnswer(); }),
+        callBtn('oc-decline', 'হ্যাঁ, বাতিল করুন', function () { respond('cancelled'); }),
+      ]);
+    }
+    function respond(action) {
+      Array.prototype.forEach.call(actions.querySelectorAll('button'), function (b) { b.disabled = true; });
+      postCallEvent(call.token, action).then(function () {
+        endAudio();
+        card.classList.add('done');
+        stateEl.textContent = action === 'confirmed'
+          ? 'ধন্যবাদ! আপনার উত্তর আমরা পেয়েছি।'
+          : 'আপনার অনুরোধ আমরা পেয়েছি। আমাদের প্রতিনিধি যোগাযোগ করবেন।';
+        setActions([]);
+        body.innerHTML = '';
+        setTimeout(close, 2500);
+      }).catch(function () {
+        stateEl.textContent = 'পাঠানো যায়নি — আবার চেষ্টা করুন।';
+        askAnswer();
+      });
+    }
+    function accept() {
+      clearTimeout(ringTimer);
+      stopRing();
+      card.classList.remove('ringing');
+      postCallEvent(call.token, 'accepted').catch(function () {});
+      audio.play().catch(function () {}); // a failed voice file must not block the answer
+
+      var started = Date.now();
+      function tick() {
+        var s = Math.floor((Date.now() - started) / 1000);
+        stateEl.textContent = (s < 600 ? '0' : '') + Math.floor(s / 60) + ':' + (s % 60 < 10 ? '0' : '') + (s % 60);
+      }
+      tick();
+      clock = setInterval(tick, 1000);
+      audio.addEventListener('ended', function () { clearInterval(clock); stateEl.textContent = 'আপনার উত্তর দিন'; });
+
+      if (data.summary) body.appendChild(callEl('p', 'oc-summary', data.summary));
+      if (data.total) body.appendChild(callEl('p', 'oc-total', 'মোট: ' + money(data.total)));
+      var later = callBtn('oc-later', 'এখন না', close);
+      card.appendChild(later);
+      askAnswer();
+    }
+
+    setActions([
+      callBtn('oc-decline', 'কেটে দিন', function () {
+        postCallEvent(call.token, 'declined').catch(function () {});
+        close();
+      }),
+      callBtn('oc-accept', 'রিসিভ করুন', accept),
+    ]);
   }
 
   function showThankYou(data) {

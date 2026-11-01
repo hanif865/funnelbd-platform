@@ -3,6 +3,7 @@ import { IncompleteOrder, DailyStat } from '../models/index.js';
 import { getSettings, getFunnelSetting } from '../services/settings.service.js';
 import { getCatalog, findActiveOffer } from '../services/catalog.cache.js';
 import { storePhoneLinks } from '../services/storeInfo.js';
+import { startOrderCall, recordOrderCallEvent } from '../services/orderCall.service.js';
 import { buildSrcset, thumbUrl } from '../services/image.service.js';
 import {
   createOrder,
@@ -210,8 +211,12 @@ export async function submitCheckout(req, res, next) {
     // Instant merchant push (Telegram, fire-and-forget).
     sendOrderNotification(order).catch(() => {});
 
+    // Confirmation "call" screen, when this funnel has it on (else null).
+    const orderCall = await startOrderCall(order);
+
     return res.status(201).json({
       ok: true,
+      orderCall,
       orderNumber: order.orderNumber,
       total: order.total,
       offerTitle: order.offerTitle,
@@ -244,6 +249,18 @@ export async function submitCheckout(req, res, next) {
  *
  * Responds 204 fast; never blocks the visitor.
  */
+export async function recordOrderCall(req, res) {
+  try {
+    const { token, event } = req.body || {};
+    const result = await recordOrderCallEvent(token, event);
+    if (!result.found) return res.status(404).json({ ok: false });
+    return res.json({ ok: true, response: result.response });
+  } catch (err) {
+    reportError('order-call', err);
+    return res.status(500).json({ ok: false });
+  }
+}
+
 export async function saveDraft(req, res) {
   try {
     const parsed = draftSchema.safeParse(req.body);

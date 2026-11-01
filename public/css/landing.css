@@ -2161,3 +2161,28 @@ a {
   --fk-btn-green: #22c55e; --fk-btn-green-rgb: 34, 197, 94; --fk-dark-green: #15803d;
   --fk-surface-alt: #eef2ff;
 }
+
+/* ── Order confirmation call screen ── */
+.oc-backdrop { position: fixed; inset: 0; z-index: 100000; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(2, 6, 23, .88); }
+.oc-card { width: 100%; max-width: 360px; padding: 34px 24px 22px; border-radius: 26px; text-align: center; color: #fff; background: linear-gradient(165deg, #0f172a, #020617); border: 1px solid rgba(255, 255, 255, .1); box-shadow: 0 24px 60px rgba(0, 0, 0, .55); }
+.oc-avatar { width: 104px; height: 104px; margin: 0 auto 16px; border-radius: 50%; overflow: hidden; display: flex; align-items: center; justify-content: center; font-size: 42px; font-weight: 700; background: #1e293b; border: 3px solid #3b82f6; }
+.oc-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.oc-card.ringing .oc-avatar { animation: oc-pulse 1.5s ease-out infinite; }
+.oc-card.done .oc-avatar { border-color: #22c55e; }
+@keyframes oc-pulse { 0% { box-shadow: 0 0 0 0 rgba(59, 130, 246, .55); } 100% { box-shadow: 0 0 0 26px rgba(59, 130, 246, 0); } }
+.oc-name { margin: 0; font-size: 21px; font-weight: 700; color: #fff; }
+.oc-state { margin: 8px 0 0; min-height: 22px; font-size: 15px; color: #cbd5e1; }
+.oc-body { margin-top: 14px; }
+.oc-body:empty { margin-top: 0; }
+.oc-summary { margin: 0; font-size: 14.5px; color: #e2e8f0; }
+.oc-total { margin: 4px 0 0; font-size: 19px; font-weight: 700; color: #4ade80; }
+.oc-actions { display: flex; gap: 12px; justify-content: center; margin-top: 24px; }
+.oc-actions:empty { margin-top: 0; }
+.oc-btn { flex: 1; min-height: 52px; padding: 10px 12px; border: 0; border-radius: 999px; font: inherit; font-size: 15.5px; font-weight: 700; color: #fff; cursor: pointer; }
+.oc-btn:disabled { opacity: .6; cursor: default; }
+.oc-accept { background: #16a34a; }
+.oc-decline { background: #e11d48; }
+.oc-neutral { background: #334155; }
+.oc-later { display: block; margin: 14px auto 0; padding: 6px 12px; border: 0; background: none; font: inherit; font-size: 13.5px; color: #94a3b8; cursor: pointer; }
+.oc-card.done .oc-later { display: none; }
+@media (prefers-reduced-motion: reduce) { .oc-card.ringing .oc-avatar { animation: none; } }

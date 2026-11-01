@@ -2,7 +2,7 @@ import { useEffect, useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api, getToken } from '../api.js';
 import { STATUSES, fmtDate, money, num, fieldLabel } from '../constants.js';
-import { StatusPill, Pill, Notice } from '../components/ui.jsx';
+import { StatusPill, CallResponse, Pill, Notice } from '../components/ui.jsx';
 import Icon from '../components/Icon.jsx';
 import { useAuth } from '../auth.jsx';
 import { FunnelFilter, useFunnel } from '../funnel.jsx';
@@ -128,7 +128,10 @@ export default function Orders() {
                     )}
                   </td>
                   <td className="num cell-strong">{money(o.total)}</td>
-                  <td><StatusPill status={o.status} /></td>
+                  <td>
+                    <StatusPill status={o.status} />
+                    {o.orderCall?.response && <div className="pill-row"><CallResponse call={o.orderCall} /></div>}
+                  </td>
                   <td>{o.courier?.trackingCode ? <span className="ok-text">{o.courier.trackingCode}</span> : <span className="muted">—</span>}</td>
                   <td>{o.source}</td>
                   <td className="muted">{fmtDate(o.createdAt)}</td>

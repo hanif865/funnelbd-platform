@@ -14,6 +14,7 @@ import Incomplete from './pages/Incomplete.jsx';
 import FormBuilder from './pages/FormBuilder.jsx';
 import Delivery from './pages/Delivery.jsx';
 import Offers from './pages/Offers.jsx';
+import OrderCall from './pages/OrderCall.jsx';
 import Settings from './pages/Settings.jsx';
 import PageEditor from './pages/PageEditor.jsx';
 import Dashboard from './pages/Dashboard.jsx';
@@ -50,6 +51,7 @@ export default function App() {
         <Route path="/offers" element={<Offers />} />
         <Route path="/form-builder" element={<FormBuilder />} />
         <Route path="/delivery" element={<Delivery />} />
+        <Route path="/order-call" element={<OrderCall />} />
         <Route path="/page-editor" element={<PageEditor />} />
         <Route path="/meta-ads" element={<MetaAds />} />
         <Route path="/tracking" element={<Tracking />} />

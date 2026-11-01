@@ -4,6 +4,7 @@ import {
   submitCheckout,
   trackMoment,
   saveDraft,
+  recordOrderCall,
   saveExitLead,
   recordSectionDwell,
   recordEvent,
@@ -20,6 +21,7 @@ router.use(resolvePublicAccount);
 const MIN = 60 * 1000;
 const checkoutLimit = rateLimit({ windowMs: 10 * MIN, max: 20 });
 const exitLeadLimit = rateLimit({ windowMs: 10 * MIN, max: 20 });
+const orderCallLimit = rateLimit({ windowMs: 10 * MIN, max: 60 });
 const draftLimit = rateLimit({ windowMs: MIN, max: 120, silent: true });
 const beaconLimit = rateLimit({ windowMs: MIN, max: 300, silent: true });
 
@@ -44,6 +46,9 @@ landingPaths.forEach((path) => {
 
 // Order submission (AJAX).
 router.post('/api/checkout', checkoutLimit, submitCheckout);
+
+// Order confirmation call screen: shown / accepted / declined / confirmed / cancelled.
+router.post('/api/order-call', orderCallLimit, recordOrderCall);
 
 // Draft capture (incomplete orders).
 router.post('/api/checkout/draft', draftLimit, saveDraft);

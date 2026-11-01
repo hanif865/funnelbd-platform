@@ -62,4 +62,46 @@ export function handleUpload(req, res, next) {
   });
 }
 
-export default { handleUpload };
+// ─── Voice files (order confirmation call) ───────────────
+const MAX_AUDIO_MB = 10;
+const audioUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: MAX_AUDIO_MB * 1024 * 1024 },
+}).single('audio');
+
+/**
+ * Identify the format from the file's bytes, not its name or claimed type, so
+ * only real audio lands in the public folder. WAV is left out: nginx's default
+ * mime.types doesn't know it, and Safari refuses to play untyped audio.
+ */
+export function detectAudioExt(b) {
+  if (!b || b.length < 12) return '';
+  if (b.toString('latin1', 0, 3) === 'ID3') return 'mp3';
+  if (b[0] === 0xff && (b[1] & 0xe0) === 0xe0) return 'mp3'; // MPEG frame sync
+  if (b.toString('latin1', 4, 8) === 'ftyp') return 'm4a';
+  if (b.toString('latin1', 0, 4) === 'OggS') return 'ogg';
+  return '';
+}
+
+/** POST /api/admin/upload/audio (multipart, field "audio") → { url, bytes }. */
+export function handleAudioUpload(req, res, next) {
+  audioUpload(req, res, async (err) => {
+    if (err) {
+      const msg = err.code === 'LIMIT_FILE_SIZE' ? `Voice file cannot be larger than ${MAX_AUDIO_MB}MB.` : err.message;
+      return res.status(400).json({ error: msg });
+    }
+    if (!req.file) return res.status(400).json({ error: 'No file received.' });
+    const ext = detectAudioExt(req.file.buffer);
+    if (!ext) return res.status(400).json({ error: 'Use an MP3, M4A or OGG audio file.' });
+
+    try {
+      const filename = `${Date.now()}-${nanoid(8)}.${ext}`;
+      await fs.writeFile(path.join(UPLOAD_DIR, filename), req.file.buffer);
+      res.status(201).json({ ok: true, url: `/public/uploads/${filename}`, bytes: req.file.size });
+    } catch (e) {
+      next(e);
+    }
+  });
+}
+
+export default { handleUpload, handleAudioUpload };

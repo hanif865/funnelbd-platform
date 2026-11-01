@@ -4,6 +4,7 @@ import { getSmsConfig, SMS_DEFAULTS } from '../services/sms.service.js';
 import { getCourierConfig, saveCourierConfig, COURIER_DEFAULTS } from '../services/courier.service.js';
 import { normalizeStoreInfo } from '../services/storeInfo.js';
 import { getDefaultProductId } from '../services/catalog.cache.js';
+import { ORDER_CALL_KEY, getOrderCallConfig, normalizeOrderCall, getOrderCallStats } from '../services/orderCall.service.js';
 
 // The tenant this request belongs to (set by auth middleware).
 function acct(req) {
@@ -161,4 +162,33 @@ export async function updateCourierSettings(req, res, next) {
   }
 }
 
-export default { getGeneralSettings, updateGeneralSettings, getCourierSettings, updateCourierSettings };
+/** GET /api/admin/order-call → this funnel's call screen config + 30-day stats. */
+export async function getOrderCallSettings(req, res, next) {
+  try {
+    const accountId = acct(req);
+    const pid = await targetFunnel(req);
+    const [orderCall, stats] = await Promise.all([
+      getOrderCallConfig(pid, accountId),
+      getOrderCallStats(pid, accountId),
+    ]);
+    res.json({ orderCall, stats });
+  } catch (err) {
+    next(err);
+  }
+}
+
+/** PUT /api/admin/order-call → save this funnel's call screen config. */
+export async function updateOrderCallSettings(req, res, next) {
+  try {
+    const cfg = normalizeOrderCall(req.body || {});
+    if (cfg.enabled && !cfg.audioUrl) {
+      return res.status(400).json({ error: 'Upload a voice file before turning this on.' });
+    }
+    await setFunnelSetting(ORDER_CALL_KEY, await targetFunnel(req), acct(req), cfg);
+    return getOrderCallSettings(req, res, next);
+  } catch (err) {
+    next(err);
+  }
+}
+
+export default { getOrderCallSettings, updateOrderCallSettings, getGeneralSettings, updateGeneralSettings, getCourierSettings, updateCourierSettings };

@@ -18,6 +18,13 @@ export function StatusPill({ status, small }) {
   return <Pill color={st.color} small={small}>{st.label}</Pill>;
 }
 
+/** The customer's answer on the call screen. Separate from the order status. */
+export function CallResponse({ call, small = true }) {
+  if (call?.response === 'confirmed') return <Pill color="#059669" small={small}>Customer confirmed</Pill>;
+  if (call?.response === 'cancelled') return <Pill color="#dc2626" small={small}>Customer cancelled</Pill>;
+  return null;
+}
+
 /** Centered empty/loading state inside a card. */
 export function Empty({ children }) {
   return <div className="empty">{children}</div>;

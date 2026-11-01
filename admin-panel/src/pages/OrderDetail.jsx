@@ -2,7 +2,7 @@ import { useEffect, useState, useCallback } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { api } from '../api.js';
 import { STATUSES, fmtDate, money, fieldLabel } from '../constants.js';
-import { StatusPill, Pill, Notice } from '../components/ui.jsx';
+import { StatusPill, CallResponse, Pill, Notice } from '../components/ui.jsx';
 import Icon from '../components/Icon.jsx';
 import { useFunnel } from '../funnel.jsx';
 
@@ -18,6 +18,14 @@ const FRAUD_VERDICT = {
   risky: 'Risky',
   unknown: 'No data',
 };
+
+function callResult(c) {
+  if (c.response === 'confirmed') return 'Customer confirmed';
+  if (c.response === 'cancelled') return 'Customer cancelled';
+  if (c.declinedAt) return 'Declined the call';
+  if (c.acceptedAt) return 'Answered, no choice made';
+  return 'No answer';
+}
 
 export default function OrderDetail() {
   const { id } = useParams();
@@ -94,6 +102,7 @@ export default function OrderDetail() {
         <h1>
           Order #{order.orderNumber}{' '}
           <StatusPill status={order.status} />
+          <CallResponse call={order.orderCall} small={false} />
           {multi && nameOf(order.productId) && (
             <Pill color="#7c3aed" small>{nameOf(order.productId)}</Pill>
           )}
@@ -188,6 +197,16 @@ export default function OrderDetail() {
               </button>
             ))}
           </div>
+
+          {order.orderCall?.shownAt && (
+            <>
+              <h3 style={{ marginTop: 20 }}>Confirmation call</h3>
+              <div className="kv"><span>Result</span><b>{callResult(order.orderCall)}</b></div>
+              <div className="kv"><span>Shown</span><b>{fmtDate(order.orderCall.shownAt)}</b></div>
+              {order.orderCall.respondedAt && <div className="kv"><span>Answered</span><b>{fmtDate(order.orderCall.respondedAt)}</b></div>}
+              <p className="muted" style={{ fontSize: '.84rem', margin: '8px 0 0' }}>This does not change the order status — update it above if needed.</p>
+            </>
+          )}
 
           <h3 style={{ marginTop: 20 }}>Courier &amp; fraud check</h3>
           <div className="courier-box">
