@@ -1,21 +1,69 @@
 import Anthropic from '@anthropic-ai/sdk';
+import OpenAI from 'openai';
 
 /**
- * AI copy generation for the landing-page builder. Uses the Anthropic API
- * (Claude) to turn a product name + a few notes into a full set of funnel
- * content fields, written in the customer's language (Bangla by default).
+ * AI generation for the landing-page builder (copy + full HTML). Provider-
+ * agnostic: `AI_PROVIDER=anthropic` (default, Claude) or `AI_PROVIDER=openai`
+ * (GPT). The selected provider's key gates the feature; when unset the feature
+ * is cleanly unavailable rather than erroring deep in a request.
  *
- * Gated on ANTHROPIC_API_KEY: when unset, the feature is cleanly unavailable
- * rather than erroring deep in a request. The operator sets the key in .env.
+ * Env:
+ *   AI_PROVIDER=anthropic|openai
+ *   ANTHROPIC_API_KEY=...   ANTHROPIC_MODEL=claude-opus-5-5 (default)
+ *   OPENAI_API_KEY=...      OPENAI_MODEL=gpt-4o (default)
  */
-export function aiConfigured() {
-  return !!process.env.ANTHROPIC_API_KEY;
+function provider() {
+  return String(process.env.AI_PROVIDER || 'anthropic').toLowerCase() === 'openai' ? 'openai' : 'anthropic';
+}
+export function aiProvider() {
+  return provider();
 }
 
-let _client = null;
-function client() {
-  if (!_client) _client = new Anthropic(); // reads ANTHROPIC_API_KEY from env
-  return _client;
+const anthropicModel = () => process.env.ANTHROPIC_MODEL || 'claude-opus-5-5';
+const openaiModel = () => process.env.OPENAI_MODEL || 'gpt-4o';
+
+export function aiConfigured() {
+  return provider() === 'openai' ? !!process.env.OPENAI_API_KEY : !!process.env.ANTHROPIC_API_KEY;
+}
+
+let _anthropic = null;
+let _openai = null;
+function anthropicClient() {
+  if (!_anthropic) _anthropic = new Anthropic(); // reads ANTHROPIC_API_KEY
+  return _anthropic;
+}
+function openaiClient() {
+  if (!_openai) _openai = new OpenAI(); // reads OPENAI_API_KEY
+  return _openai;
+}
+
+/**
+ * Provider-agnostic single-shot completion. Both funnel generators ask the
+ * model for one JSON object; the caller extracts it with extractJson (robust to
+ * either SDK's output). Keeps the system/user split so the same prompts work
+ * across providers.
+ * @param {{ system: string, user: string, maxTokens?: number }} args
+ * @returns {Promise<string>} the model's text output
+ */
+async function callModel({ system, user, maxTokens = 4000 }) {
+  if (provider() === 'openai') {
+    const resp = await openaiClient().chat.completions.create({
+      model: openaiModel(),
+      max_tokens: maxTokens,
+      messages: [
+        { role: 'system', content: system },
+        { role: 'user', content: user },
+      ],
+    });
+    return resp.choices?.[0]?.message?.content || '';
+  }
+  const resp = await anthropicClient().messages.create({
+    model: anthropicModel(),
+    max_tokens: maxTokens,
+    system,
+    messages: [{ role: 'user', content: user }],
+  });
+  return (resp.content || []).find((b) => b.type === 'text')?.text || '';
 }
 
 export class AINotConfiguredError extends Error {
@@ -72,15 +120,8 @@ export async function generateLandingContent({ productName, notes = '', language
     (notes ? `Seller notes / details: ${String(notes).slice(0, 2000)}\n` : '') +
     `Generate the funnel copy JSON now.`;
 
-  const resp = await client().messages.create({
-    model: 'claude-opus-5-5',
-    max_tokens: 4000,
-    system: systemPrompt(language),
-    messages: [{ role: 'user', content: userMsg }],
-  });
-
-  const textBlock = (resp.content || []).find((b) => b.type === 'text');
-  const data = extractJson(textBlock?.text);
+  const text = await callModel({ system: systemPrompt(language), user: userMsg, maxTokens: 4000 });
+  const data = extractJson(text);
 
   // Sanitize to exactly what the funnel accepts.
   const content = {};
@@ -150,19 +191,12 @@ export async function generateLandingHtml({ productName = '', details = '', lang
       (details ? `Seller notes / details: ${String(details).slice(0, 3000)}\n` : '') +
       `Build the landing page JSON now.`;
 
-  const resp = await client().messages.create({
-    model: 'claude-opus-5-5',
-    max_tokens: 8000,
-    system: builderSystemPrompt(language),
-    messages: [{ role: 'user', content: userMsg }],
-  });
-
-  const textBlock = (resp.content || []).find((b) => b.type === 'text');
-  const data = extractJson(textBlock?.text);
+  const text = await callModel({ system: builderSystemPrompt(language), user: userMsg, maxTokens: 8000 });
+  const data = extractJson(text);
   return {
     html: typeof data?.html === 'string' ? data.html : '',
     css: typeof data?.css === 'string' ? data.css : '',
   };
 }
 
-export default { aiConfigured, generateLandingContent, generateLandingHtml, AINotConfiguredError };
+export default { aiConfigured, aiProvider, generateLandingContent, generateLandingHtml, AINotConfiguredError };

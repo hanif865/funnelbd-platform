@@ -8,6 +8,7 @@ import {
   sanitizeBuilderCss,
   injectDynamicBlocks,
 } from '../server/utils/sanitizeBuilder.js';
+import { aiConfigured, aiProvider } from '../server/services/ai.service.js';
 
 export default {
   name: 'Landing builder: save + sanitise + dynamic blocks',
@@ -15,6 +16,29 @@ export default {
   async fn() {
     const t = makeT('landing-builder');
     const { ok } = t;
+
+    // ── AI provider gating (unit) ──
+    const savedEnv = { p: process.env.AI_PROVIDER, a: process.env.ANTHROPIC_API_KEY, o: process.env.OPENAI_API_KEY };
+    try {
+      process.env.AI_PROVIDER = 'anthropic';
+      process.env.ANTHROPIC_API_KEY = '';
+      process.env.OPENAI_API_KEY = 'sk-test';
+      ok(aiProvider() === 'anthropic', 'provider reads AI_PROVIDER (anthropic)');
+      ok(aiConfigured() === false, 'anthropic provider needs ANTHROPIC_API_KEY (openai key ignored)');
+      process.env.ANTHROPIC_API_KEY = 'sk-ant-test';
+      ok(aiConfigured() === true, 'configured once anthropic key is set');
+      process.env.AI_PROVIDER = 'openai';
+      process.env.OPENAI_API_KEY = '';
+      ok(aiProvider() === 'openai' && aiConfigured() === false, 'openai provider needs OPENAI_API_KEY');
+      process.env.OPENAI_API_KEY = 'sk-openai-test';
+      ok(aiConfigured() === true, 'configured once openai key is set');
+      process.env.AI_PROVIDER = 'anything-else';
+      ok(aiProvider() === 'anthropic', 'unknown provider falls back to anthropic');
+    } finally {
+      process.env.AI_PROVIDER = savedEnv.p ?? '';
+      process.env.ANTHROPIC_API_KEY = savedEnv.a ?? '';
+      process.env.OPENAI_API_KEY = savedEnv.o ?? '';
+    }
 
     // ── Sanitiser (unit) ──
     const dirty = `<section class="fk-sec" onload="alert(1)">

@@ -1,14 +1,15 @@
 import {
   aiConfigured,
+  aiProvider,
   generateLandingContent,
   generateLandingHtml as aiGenerateLandingHtml,
   AINotConfiguredError,
 } from '../services/ai.service.js';
 import { sanitizeBuilderHtml, sanitizeBuilderCss } from '../utils/sanitizeBuilder.js';
 
-/** GET /api/admin/ai/status → whether AI features are available on this server. */
+/** GET /api/admin/ai/status → whether AI features are available + which provider. */
 export function aiStatus(req, res) {
-  res.json({ configured: aiConfigured() });
+  res.json({ configured: aiConfigured(), provider: aiProvider() });
 }
 
 /** POST /api/admin/ai/landing → generate funnel copy from a product name + notes. */

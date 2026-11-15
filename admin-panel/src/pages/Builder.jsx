@@ -24,6 +24,7 @@ export default function Builder() {
   const { current, funnelId } = useFunnel();
   const [loaded, setLoaded] = useState(false);
   const [aiConfigured, setAiConfigured] = useState(true);
+  const [provider, setProvider] = useState('');
   const [name, setName] = useState('');
   const [details, setDetails] = useState('');
   const [instruction, setInstruction] = useState('');
@@ -56,7 +57,7 @@ export default function Builder() {
   }, [fapi]);
 
   useEffect(() => {
-    api('/ai/status').then((d) => setAiConfigured(!!d.configured)).catch(() => {});
+    api('/ai/status').then((d) => { setAiConfigured(!!d.configured); setProvider(d.provider || ''); }).catch(() => {});
   }, []);
 
   async function refreshPreview(h = html, c = css) {
@@ -140,8 +141,16 @@ export default function Builder() {
 
       {!aiConfigured && (
         <div style={{ margin: '0 0 10px' }}>
-          <Notice type="warn">AI is not configured on the server (set ANTHROPIC_API_KEY). You can still paste/edit HTML manually below.</Notice>
+          <Notice type="warn">
+            AI is not configured on the server (set {provider === 'openai' ? 'OPENAI_API_KEY' : 'ANTHROPIC_API_KEY'}).
+            You can still paste/edit HTML manually below.
+          </Notice>
         </div>
+      )}
+      {aiConfigured && provider && (
+        <p className="muted" style={{ margin: '0 0 10px', fontSize: '0.82rem' }}>
+          AI provider: <b>{provider === 'openai' ? 'OpenAI (GPT)' : 'Claude (Anthropic)'}</b>
+        </p>
       )}
       {err && <div style={{ margin: '0 0 10px' }}><Notice type="err">{err}</Notice></div>}
       {msg && <div style={{ margin: '0 0 10px' }}><Notice type="ok">{msg}</Notice></div>}
