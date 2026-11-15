@@ -33,6 +33,17 @@ const productSchema = new mongoose.Schema(
       reviewsTitle: { type: String, default: 'সম্মানিত গ্রাহকদের মতামত' },
       reviewImages: { type: [String], default: [] },
     },
+    // Drag-and-drop landing builder (Phase 1). When `enabled` and `html` is set,
+    // the landing route renders the builder output (landing-builder.ejs) instead
+    // of the fixed-section template; otherwise the `content` fields above are the
+    // source of truth (backward-compatible). `html`/`css` are produced by the
+    // admin GrapesJS editor; the checkout/gallery stay live via `fk-dyn-*` block
+    // placeholders the server replaces with the real partials.
+    builder: {
+      enabled: { type: Boolean, default: false },
+      html: { type: String, default: '' },
+      css: { type: String, default: '' },
+    },
     active: { type: Boolean, default: true },
   },
   { timestamps: true, collection: 'products' }

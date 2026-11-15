@@ -2187,3 +2187,26 @@ a {
 .oc-later { display: block; margin: 14px auto 0; padding: 6px 12px; border: 0; background: none; font: inherit; font-size: 13.5px; color: #94a3b8; cursor: pointer; }
 .oc-card.done .oc-later { display: none; }
 @media (prefers-reduced-motion: reduce) { .oc-card.ringing .oc-avatar { animation: none; } }
+
+/* ── Drag & drop builder output (primitive blocks) ─────────────── */
+.fk-builder-body .fk-sec { padding: 28px 0; }
+.fk-builder-body .fk-row { display: flex; flex-wrap: wrap; gap: 16px; }
+.fk-builder-body .fk-col { flex: 1 1 240px; min-width: 0; }
+.fk-builder-body .fk-h { font-size: 1.6rem; font-weight: 800; line-height: 1.3; margin: 0 0 12px; }
+.fk-builder-body .fk-text { font-size: 1rem; line-height: 1.8; margin: 0 0 12px; }
+.fk-builder-body .fk-spacer { width: 100%; }
+.fk-builder-body .fk-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  padding: 14px 26px; border-radius: 10px; font-weight: 800; text-decoration: none;
+  background: #e63946; color: #fff; cursor: pointer;
+}
+.fk-builder-body img { max-width: 100%; height: auto; }
+/* Dynamic-block placeholder — only seen inside the editor canvas (replaced by
+   the live partial on the published page). */
+.fk-dyn-ph {
+  display: flex; flex-direction: column; gap: 4px; align-items: center; justify-content: center;
+  padding: 28px; border: 2px dashed #cbd5e1; border-radius: 12px; background: #f8fafc;
+  color: #475569; text-align: center;
+}
+.fk-dyn-ph strong { font-size: 1.05rem; }
+.fk-dyn-ph span { font-size: 0.85rem; color: #94a3b8; }

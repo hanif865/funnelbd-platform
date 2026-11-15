@@ -379,3 +379,70 @@ textarea { resize: vertical; }
   .topbar, .sys-banner { padding-left: 14px; padding-right: 14px; }
   .search input { min-width: 0; width: 100%; }
 }
+
+/* ── Drag & drop builder (GrapesJS) ───────────────────────────── */
+.builder-shell {
+  display: grid;
+  grid-template-columns: 200px 1fr 260px;
+  gap: 10px;
+  height: calc(100vh - 220px);
+  min-height: 420px;
+}
+.builder-side {
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  overflow: auto;
+}
+.builder-side-title {
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #64748b;
+  padding: 10px 12px;
+  border-bottom: 1px solid #eef2f7;
+  position: sticky;
+  top: 0;
+  background: #fff;
+  z-index: 1;
+}
+.builder-canvas-wrap {
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #f1f5f9;
+}
+.builder-canvas { height: 100%; }
+/* GrapesJS mounts its panels into our light containers — keep its chrome light. */
+.builder-side .gjs-one-bg { background-color: #fff; }
+.builder-side .gjs-two-color,
+.builder-side .gjs-four-color-h { color: #334155; }
+.seg {
+  display: inline-flex;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  overflow: hidden;
+}
+.seg button {
+  border: 0;
+  background: #fff;
+  padding: 6px 9px;
+  cursor: pointer;
+  color: #475569;
+  display: inline-flex;
+}
+.seg button.is-active { background: #e63946; color: #fff; }
+.builder-live-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #0f172a;
+  cursor: pointer;
+}
+@media (max-width: 1024px) {
+  .builder-shell { grid-template-columns: 160px 1fr; }
+  .builder-side-right { display: none; }
+}

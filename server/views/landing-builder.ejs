@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title><%= product.name %></title>
+  <meta name="description" content="<%= (product.description || product.name).replace(/<[^>]+>/g,' ').slice(0,150) %>" />
+  <%# Same self-hosted font + stylesheet as the fixed layouts so the live
+      checkout/gallery partials (which use landing.css classes) look right. %>
+  <link rel="preload" href="/public/fonts/hind-siliguri-v14-bengali-400.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="/public/fonts/hind-siliguri-v14-bengali-700.woff2" as="font" type="font/woff2" crossorigin />
+  <% if (typeof inlineCss !== 'undefined' && inlineCss) { %>
+    <style><%- inlineCss %></style>
+  <% } else { %>
+    <link rel="stylesheet" href="/public/css/landing.css?v=<%= assetVersion %>" />
+  <% } %>
+  <% if (product.images && product.images[0]) { %><link rel="preload" as="image" href="<%= product.images[0] %>" fetchpriority="high" /><% } %>
+  <%# Builder-authored styles (sanitised on save). Scoped after landing.css so a
+      merchant's choices win; GrapesJS emits its own class/id selectors + media
+      queries, so responsive rules travel with this block. %>
+  <% if (typeof builderCss !== 'undefined' && builderCss) { %>
+    <style id="fk-builder-css"><%- builderCss %></style>
+  <% } %>
+</head>
+<body class="khaleshaat-theme fk-builder-page fk-theme-<%= (product.template || 'classic') %>">
+  <%
+    const storeInfo = (settings && settings.storeInfo) || {};
+    const c = product.content || {};
+    const toBn = (n) => String(n == null ? '' : n).replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[+d]);
+
+    // Render the live dynamic blocks to strings, then splice them into the
+    // builder HTML wherever the merchant dropped an `fk-dyn-*` placeholder.
+    // Keeps the order form, offers, gallery and all their tracking hooks intact.
+    const dynamic = {
+      checkout: include('partials/checkout'),
+      gallery: include('partials/gallery'),
+    };
+    const bodyHtml = injectDynamicBlocks(builderHtml, dynamic);
+  %>
+
+  <!-- ── Builder-authored page body (dynamic blocks already injected) ── -->
+  <main class="fk-builder-body"><%- bodyHtml %></main>
+
+  <!-- ── MOBILE STICKY BAR (shared with the fixed layouts) ── -->
+  <div class="sticky-bar hidden" id="stickyBar">
+    <div class="fk-container">
+      <a href="#checkout" class="sticky-order-btn anim-flame-pulse shine-container js-scroll-checkout">
+        <i class="fa-solid fa-cart-shopping"></i>
+        <span><%= c.buttonText || 'অর্ডার করুন' %> — <span id="stickyTotal">০৳</span></span>
+      </a>
+    </div>
+  </div>
+
+  <!-- ── EXIT INTENT SURVEY & SPECIAL DISCOUNT MODAL (shared) ── -->
+  <div id="exitIntentModal" class="exit-modal-backdrop" aria-hidden="true">
+    <div class="exit-modal-dialog" role="dialog" aria-modal="true">
+      <button type="button" class="exit-modal-close" id="closeExitModalBtn" aria-label="Close">✕</button>
+      <div id="exitModalMainContent">
+        <div class="exit-modal-badge"><span>🛑 একটু অপেক্ষা করুন!</span></div>
+        <h3 class="exit-modal-title">অর্ডার না করেই চলে যাচ্ছেন?</h3>
+        <p class="exit-modal-subtitle">আপনার কোনো সমস্যা বা প্রশ্ন থাকলে আমাদের জানান — আমরা সমাধান দেব!</p>
+        <div class="exit-discount-card shine-container">
+          <div class="exit-discount-icon">🎁</div>
+          <div class="exit-discount-text">
+            <strong>আজকের স্পেশাল অফার!</strong>
+            <p>আপনি যদি এখনই অর্ডার করেন, আমরা আপনাকে অতিরিক্ত <span>২০ টাকা ডিসকাউন্ট</span> দেব!</p>
+          </div>
+        </div>
+        <div class="exit-reasons-wrap">
+          <label class="exit-section-label">বের হয়ে যাওয়ার কারণ সিলেক্ট করুন (টিক দিন):</label>
+          <div class="exit-reason-options">
+            <label class="exit-reason-pill selected">
+              <input type="radio" name="exit_reason" value="দাম একটু বেশি মনে হচ্ছে" checked />
+              <span class="reason-check">✓</span><span class="reason-text">দাম একটু বেশি মনে হচ্ছে</span>
+            </label>
+            <label class="exit-reason-pill">
+              <input type="radio" name="exit_reason" value="কোয়ালিটি বা সাইজ নিয়ে সংশয় আছে" />
+              <span class="reason-check">✓</span><span class="reason-text">কোয়ালিটি বা সাইজ নিয়ে সংশয় আছে</span>
+            </label>
+            <label class="exit-reason-pill">
+              <input type="radio" name="exit_reason" value="ডেলিভারি চার্জ বেশি বা ডেলিভারি পেতে দেরি" />
+              <span class="reason-check">✓</span><span class="reason-text">ডেলিভারি চার্জ বেশি বা ডেলিভারি পেতে দেরি</span>
+            </label>
+            <label class="exit-reason-pill">
+              <input type="radio" name="exit_reason" value="পরে অর্ডার করব, এখন ভাবছি" />
+              <span class="reason-check">✓</span><span class="reason-text">পরে অর্ডার করব, এখন ভাবছি</span>
+            </label>
+            <label class="exit-reason-pill">
+              <input type="radio" name="exit_reason" value="অন্য কোনো সমস্যা" />
+              <span class="reason-check">✓</span><span class="reason-text">অন্য কোনো সমস্যা</span>
+            </label>
+          </div>
+        </div>
+        <div class="exit-phone-wrap">
+          <label for="exitLeadPhone" class="exit-section-label">২০৳ ডিসকাউন্ট পেতে বা সাহায্য পেতে মোবাইল নম্বর দিন:</label>
+          <div class="exit-phone-input-box">
+            <span class="exit-phone-prefix">🇧🇩 +88</span>
+            <input type="tel" id="exitLeadPhone" placeholder="01XXXXXXXXX" maxlength="14" autocomplete="tel" inputmode="tel" />
+          </div>
+          <span class="exit-phone-error" id="exitPhoneError"></span>
+        </div>
+        <div class="exit-actions-group">
+          <button type="button" id="exitClaimDiscountBtn" class="btn-exit-claim anim-flame-pulse">
+            <i class="fa-solid fa-gift"></i><span>২০৳ ডিসকাউন্টে এখনই অর্ডার করব</span>
+          </button>
+          <button type="button" id="exitRequestCallBtn" class="btn-exit-call">
+            <i class="fa-solid fa-phone-volume"></i><span>প্রতিনিধি আমাকে কল দিয়ে সমাধান দিক</span>
+          </button>
+        </div>
+        <button type="button" id="exitDismissBtn" class="exit-dismiss-link">না, আমি ডিসকাউন্ট ছাড়াই বের হতে চাই</button>
+      </div>
+      <div id="exitModalSuccessContent" style="display: none;">
+        <div class="exit-success-icon">🎉</div>
+        <h3 class="exit-modal-title">ধন্যবাদ! আপনার অনুরোধ পেয়েছি</h3>
+        <p class="exit-modal-subtitle">আমাদের সিনিয়র প্রতিনিধি খুব শীঘ্রই আপনার নম্বরে কল করে যেকোনো কনফিউশন সমাধান করবেন এবং সর্বোচ্চ ২০৳ ডিসকাউন্টে অর্ডারটি কনফার্ম করতে সহায়তা করবেন।</p>
+        <button type="button" id="exitSuccessCloseBtn" class="btn-elementor-red my-4" style="width: 100%;">ঠিক আছে</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    window.__FUNNEL__ = {
+      offers: <%- JSON.stringify(offers.map(function(o){ return { id: String(o._id), price: o.price, title: o.title, image: o.image || '' }; })) %>,
+      zones: <%- JSON.stringify(zones.map(function(z){ return { id: String(z._id), charge: z.charge, name: z.name }; })) %>,
+      freeDelivery: <%- JSON.stringify((settings && settings.freeDelivery) || { enabled: false, threshold: 0, allFree: false }) %>,
+      defaultOfferId: <%- JSON.stringify(defaultOfferId) %>,
+      defaultZoneId: <%- JSON.stringify(defaultZoneId) %>,
+      productId: <%- JSON.stringify(productId) %>,
+      accountId: <%- JSON.stringify(typeof accountId !== 'undefined' ? accountId : null) %>,
+      productImages: <%- JSON.stringify(product.images || []) %>
+    };
+    window.__TRACKING__ = <%- JSON.stringify(tracking) %>;
+  </script>
+  <script src="/public/js/tracker.js?v=<%= assetVersion %>" defer></script>
+  <script src="/public/js/checkout.js?v=<%= assetVersion %>" defer></script>
+</body>
+</html>

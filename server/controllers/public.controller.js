@@ -16,6 +16,7 @@ import { getTrackingConfig, toPublicConfig } from '../services/tracking/config.j
 import { buildPurchaseJobs, buildMomentJobs } from '../services/tracking/index.js';
 import { extractCity } from '../services/tracking/hash.util.js';
 import { layoutView } from '../config/templates.js';
+import { injectDynamicBlocks } from '../utils/sanitizeBuilder.js';
 import { enqueueTrackingJobs } from '../queues/tracking.queue.js';
 import { sendConfirmationSms } from '../services/sms.service.js';
 import { sendOrderNotification } from '../services/notify.service.js';
@@ -129,7 +130,13 @@ export async function renderLanding(req, res, next) {
     const defaultOffer = offers.find((o) => o.isDefault) || offers[0] || null;
     const defaultZone = zones.find((z) => z.isDefault) || zones[0] || null;
 
-    res.render(layoutView(product.layout), {
+    // Drag-and-drop builder: when this funnel has builder output turned on, render
+    // it (landing-builder.ejs) instead of the fixed-section layout. The checkout
+    // and gallery stay live — the view injects their partials into the builder HTML.
+    const useBuilder = !!(product.builder && product.builder.enabled && product.builder.html);
+    const view = useBuilder ? 'landing-builder' : layoutView(product.layout);
+
+    res.render(view, {
       product,
       offers,
       fields,
@@ -146,6 +153,11 @@ export async function renderLanding(req, res, next) {
       productId: String(product._id),
       accountId: product.accountId ? String(product.accountId) : null,
       baseUrl: req.app.locals.baseUrl,
+
+      // Builder locals (only used by landing-builder.ejs).
+      builderHtml: useBuilder ? product.builder.html : '',
+      builderCss: useBuilder ? product.builder.css : '',
+      injectDynamicBlocks,
     });
   } catch (err) {
     next(err);

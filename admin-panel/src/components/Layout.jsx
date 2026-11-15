@@ -25,6 +25,7 @@ const NAV = [
       { to: '/delivery', label: 'Delivery', icon: 'truck', adminOnly: true },
       { to: '/order-call', label: 'Confirmation call', icon: 'phone', adminOnly: true },
       { to: '/page-editor', label: 'Landing page', icon: 'layout', adminOnly: true },
+      { to: '/builder', label: 'Drag & drop builder', icon: 'layout', adminOnly: true },
       { to: '/domains', label: 'Domains', icon: 'globe', adminOnly: true },
     ],
   },

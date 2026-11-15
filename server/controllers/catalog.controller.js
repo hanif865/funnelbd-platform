@@ -9,6 +9,7 @@ import {
 } from '../models/index.js';
 import { getDefaultProductId } from '../services/catalog.cache.js';
 import { isTemplate, isLayout } from '../config/templates.js';
+import { sanitizeBuilderHtml, sanitizeBuilderCss } from '../utils/sanitizeBuilder.js';
 
 // The tenant this request belongs to (set by auth middleware), as an ObjectId.
 function acct(req) {
@@ -70,6 +71,16 @@ export async function updateProduct(req, res, next) {
     if (b.layout !== undefined && isLayout(b.layout)) product.layout = b.layout;
     if (b.content && typeof b.content === 'object') {
       product.content = { ...product.content?.toObject?.() ?? product.content, ...b.content };
+    }
+    // Drag-and-drop builder output. Sanitised on the way in so stored markup is
+    // already safe; enabling it switches the live page to the builder render.
+    if (b.builder && typeof b.builder === 'object') {
+      const cur = product.builder?.toObject?.() ?? product.builder ?? {};
+      product.builder = {
+        enabled: b.builder.enabled !== undefined ? !!b.builder.enabled : !!cur.enabled,
+        html: b.builder.html !== undefined ? sanitizeBuilderHtml(b.builder.html) : (cur.html || ''),
+        css: b.builder.css !== undefined ? sanitizeBuilderCss(b.builder.css) : (cur.css || ''),
+      };
     }
     await product.save();
     res.json({ ok: true, product });

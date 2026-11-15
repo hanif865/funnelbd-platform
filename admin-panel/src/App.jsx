@@ -17,6 +17,7 @@ import Offers from './pages/Offers.jsx';
 import OrderCall from './pages/OrderCall.jsx';
 import Settings from './pages/Settings.jsx';
 import PageEditor from './pages/PageEditor.jsx';
+import Builder from './pages/Builder.jsx';
 import Dashboard from './pages/Dashboard.jsx';
 import System from './pages/System.jsx';
 
@@ -53,6 +54,7 @@ export default function App() {
         <Route path="/delivery" element={<Delivery />} />
         <Route path="/order-call" element={<OrderCall />} />
         <Route path="/page-editor" element={<PageEditor />} />
+        <Route path="/builder" element={<Builder />} />
         <Route path="/meta-ads" element={<MetaAds />} />
         <Route path="/tracking" element={<Tracking />} />
         <Route path="/settings" element={<Settings />} />
