@@ -51,6 +51,7 @@ import {
   createZone,
   updateZone,
   deleteZone,
+  previewBuilder,
 } from '../controllers/catalog.controller.js';
 import {
   getGeneralSettings,
@@ -82,7 +83,7 @@ import {
 } from '../controllers/superadmin.controller.js';
 import { handleUpload, handleAudioUpload } from '../controllers/upload.controller.js';
 import { signup, checkSubdomain } from '../controllers/signup.controller.js';
-import { aiStatus, generateLanding } from '../controllers/ai.controller.js';
+import { aiStatus, generateLanding, generateLandingHtml } from '../controllers/ai.controller.js';
 import {
   getMetaSettings,
   updateMetaSettings,
@@ -155,6 +156,7 @@ router.patch('/superadmin/accounts/:id/status', requireAdmin, requireRole('super
 // ── AI copy generation (admin-only) ──────────────────
 router.get('/ai/status', requireAdmin, aiStatus);
 router.post('/ai/landing', requireAdmin, requireRole('admin'), rateLimit({ windowMs: 60 * 1000, max: 10, message: 'Too many AI requests — wait a moment.' }), generateLanding);
+router.post('/ai/landing-html', requireAdmin, requireRole('admin'), rateLimit({ windowMs: 60 * 1000, max: 15, message: 'Too many AI requests — wait a moment.' }), generateLandingHtml);
 
 // ── Meta Ads (per-tenant, admin-only) ────────────────
 router.get('/meta', requireAdmin, requireRole('admin'), getMetaSettings);
@@ -173,6 +175,7 @@ router.delete('/domains/:id', requireAdmin, requireRole('admin'), deleteDomain);
 // ── Product & Offers ─────────────────────────────────
 router.get('/product', requireAdmin, getProduct);
 router.put('/product', requireAdmin, requireRole('admin'), updateProduct);
+router.post('/product/builder-preview', requireAdmin, requireRole('admin'), previewBuilder);
 router.get('/offers', requireAdmin, listOffers);
 router.post('/offers', requireAdmin, requireRole('admin'), createOffer);
 router.put('/offers/:id', requireAdmin, requireRole('admin'), updateOffer);

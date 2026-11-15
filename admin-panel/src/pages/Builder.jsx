@@ -1,198 +1,229 @@
 import { useEffect, useRef, useState } from 'react';
-import grapesjs from 'grapesjs';
-import 'grapesjs/dist/css/grapes.min.css';
-import { getToken } from '../api.js';
+import { api, getToken, getImpersonate } from '../api.js';
 import { useFunnelApi, useFunnel } from '../funnel.jsx';
 import { Notice } from '../components/ui.jsx';
 import Icon from '../components/Icon.jsx';
 
-// Upload an image through the existing admin endpoint and return its URL.
-async function uploadImage(file) {
-  const fd = new FormData();
-  fd.append('image', file);
-  const res = await fetch('/api/admin/upload', {
+// Raw-HTML preview: the builder-preview endpoint returns a full HTML page (with
+// the live checkout/gallery injected), which we drop into an iframe via srcDoc.
+async function fetchPreview(funnelId, html, css) {
+  const qs = funnelId ? `?funnel=${encodeURIComponent(funnelId)}` : '';
+  const headers = { 'Content-Type': 'application/json', Authorization: 'Bearer ' + getToken() };
+  const imp = getImpersonate();
+  if (imp) headers['X-Account-Id'] = imp;
+  const res = await fetch('/api/admin/product/builder-preview' + qs, {
     method: 'POST',
-    headers: { Authorization: 'Bearer ' + getToken() },
-    body: fd,
+    headers,
+    body: JSON.stringify({ html, css }),
   });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error || 'Upload failed');
-  return data.url;
+  return res.text();
 }
-
-// Dynamic blocks keep the live, server-rendered pieces (order form + gallery).
-// In the editor they show only as a labelled placeholder; on the live page the
-// server swaps the `fk-dyn-<key>` section for the real partial. Do NOT change
-// these class names without updating server/utils/sanitizeBuilder.js.
-const DYN = (key, label, hint) =>
-  `<section class="fk-dyn fk-dyn-${key}" data-gjs-name="${label}">
-     <div class="fk-dyn-ph"><strong>${label}</strong><span>${hint}</span></div>
-   </section>`;
-
-const BLOCKS = [
-  { id: 'fk-section', label: 'Section', category: 'Layout',
-    content: `<section class="fk-sec"><div class="fk-container"></div></section>` },
-  { id: 'fk-2col', label: '2 Columns', category: 'Layout',
-    content: `<div class="fk-row"><div class="fk-col"></div><div class="fk-col"></div></div>` },
-  { id: 'fk-spacer', label: 'Spacer', category: 'Layout',
-    content: `<div class="fk-spacer" style="height:40px"></div>` },
-  { id: 'fk-heading', label: 'Heading', category: 'Content',
-    content: `<h2 class="fk-h">আপনার শিরোনাম এখানে</h2>` },
-  { id: 'fk-text', label: 'Text', category: 'Content',
-    content: `<p class="fk-text">আপনার লেখা এখানে লিখুন। ক্লিক করে এডিট করুন।</p>` },
-  { id: 'fk-image', label: 'Image', category: 'Content', content: { type: 'image' } },
-  { id: 'fk-button', label: 'Order button', category: 'Content',
-    content: `<a class="fk-btn js-scroll-checkout" href="#checkout">অর্ডার করুন</a>` },
-  { id: 'fk-dyn-checkout', label: '🛒 Checkout form', category: 'Dynamic (live)',
-    content: DYN('checkout', '🛒 Checkout form', 'লাইভ পেজে আসল অর্ডার ফর্ম দেখাবে') },
-  { id: 'fk-dyn-gallery', label: '🖼 Product gallery', category: 'Dynamic (live)',
-    content: DYN('gallery', '🖼 Product gallery', 'লাইভ পেজে প্রোডাক্ট ইমেজ স্লাইডার দেখাবে') },
-];
-
-// Minimal starter so a brand-new builder page is sellable from the first save.
-const STARTER =
-  `<section class="fk-sec"><div class="fk-container"><h2 class="fk-h">আপনার প্রোডাক্ট</h2></div></section>` +
-  DYN('gallery', '🖼 Product gallery', 'লাইভ পেজে প্রোডাক্ট ইমেজ স্লাইডার দেখাবে') +
-  DYN('checkout', '🛒 Checkout form', 'লাইভ পেজে আসল অর্ডার ফর্ম দেখাবে');
 
 export default function Builder() {
   const fapi = useFunnelApi();
-  const { current } = useFunnel();
-  const holder = useRef(null);
-  const editorRef = useRef(null);
+  const { current, funnelId } = useFunnel();
   const [loaded, setLoaded] = useState(false);
+  const [aiConfigured, setAiConfigured] = useState(true);
+  const [name, setName] = useState('');
+  const [details, setDetails] = useState('');
+  const [instruction, setInstruction] = useState('');
+  const [html, setHtml] = useState('');
+  const [css, setCss] = useState('');
   const [enabled, setEnabled] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [srcDoc, setSrcDoc] = useState('');
+  const [log, setLog] = useState([]);
+  const [device, setDevice] = useState('desktop');
+  const [showCode, setShowCode] = useState(false);
+  const [busy, setBusy] = useState('');       // '', 'generate', 'edit', 'preview', 'save'
   const [msg, setMsg] = useState('');
-  const [device, setDevice] = useState('Desktop');
+  const [err, setErr] = useState('');
+  const codeDirty = useRef(false);
 
-  // Build the editor once, then load the funnel's saved builder content into it.
+  // Load the funnel's current builder output + AI availability.
   useEffect(() => {
-    if (!holder.current || editorRef.current) return;
-    const editor = grapesjs.init({
-      container: holder.current,
-      height: '100%',
-      fromElement: false,
-      storageManager: false,
-      assetManager: {
-        uploadFile(e) {
-          const files = e.dataTransfer ? e.dataTransfer.files : e.target.files;
-          Promise.all([...files].map(uploadImage))
-            .then((urls) => editor.AssetManager.add(urls))
-            .catch((err) => setMsg(err.message));
-        },
-      },
-      deviceManager: {
-        devices: [
-          { id: 'Desktop', name: 'Desktop', width: '' },
-          { id: 'Mobile', name: 'Mobile', width: '375px', widthMedia: '480px' },
-        ],
-      },
-      blockManager: { appendTo: '#fk-blocks', blocks: BLOCKS },
-      layerManager: { appendTo: '#fk-layers' },
-      traitManager: { appendTo: '#fk-traits' },
-      selectorManager: { appendTo: '#fk-selectors' },
-      styleManager: {
-        appendTo: '#fk-styles',
-        sectors: [
-          { name: 'Typography', open: false, buildProps: ['font-family', 'font-size', 'font-weight', 'letter-spacing', 'color', 'line-height', 'text-align'] },
-          { name: 'Dimension', open: false, buildProps: ['width', 'max-width', 'height', 'padding', 'margin'] },
-          { name: 'Background', open: false, buildProps: ['background-color', 'background'] },
-          { name: 'Border', open: false, buildProps: ['border-radius', 'border'] },
-        ],
-      },
-      panels: { defaults: [] }, // the toolbar is our own React chrome
-      canvas: { styles: ['/public/css/landing.css'] },
-    });
-
-    // Keep the dynamic placeholders atomic: not editable/droppable, so their
-    // classes survive the export and the server can find them.
-    editor.DomComponents.addType('fk-dyn', {
-      isComponent: (el) => el.classList && el.classList.contains('fk-dyn'),
-      model: { defaults: { droppable: false, editable: false, name: 'Dynamic block', resizable: false } },
-    });
-
-    editorRef.current = editor;
-
+    setLoaded(false);
     fapi('/product').then((d) => {
-      const b = d.product?.builder || {};
-      editor.setComponents(b.html || STARTER);
-      editor.setStyle(b.css || '');
+      const p = d.product || {};
+      const b = p.builder || {};
+      setName(p.name || '');
+      setHtml(b.html || '');
+      setCss(b.css || '');
       setEnabled(!!b.enabled);
+      setLog([]);
       setLoaded(true);
+      if (b.html) refreshPreview(b.html, b.css || '');
     });
-
-    return () => { editor.destroy(); editorRef.current = null; };
   }, [fapi]);
 
-  function switchDevice(name) {
-    editorRef.current?.setDevice(name);
-    setDevice(name);
-  }
+  useEffect(() => {
+    api('/ai/status').then((d) => setAiConfigured(!!d.configured)).catch(() => {});
+  }, []);
 
-  async function save() {
-    const editor = editorRef.current;
-    if (!editor) return;
-    setBusy(true);
-    setMsg('');
+  async function refreshPreview(h = html, c = css) {
+    setBusy('preview');
     try {
-      let html = editor.getHtml();
-      // Normalise away a wrapping <body> if this GrapesJS build adds one.
-      html = html.replace(/^\s*<body[^>]*>/i, '').replace(/<\/body>\s*$/i, '').trim();
-      const css = editor.getCss();
-      await fapi('/product', { method: 'PUT', body: { builder: { enabled, html, css } } });
-      setMsg(enabled ? 'Saved — the builder design is live on the page.' : 'Saved as draft (not live until you turn it on).');
+      setSrcDoc(await fetchPreview(funnelId, h, c));
     } catch (e) {
-      setMsg(e.message);
+      setErr('Preview failed: ' + e.message);
     } finally {
-      setBusy(false);
+      setBusy('');
     }
   }
 
+  async function generate() {
+    if (!name.trim()) { setErr('প্রোডাক্টের নাম দিন।'); return; }
+    setBusy('generate'); setErr(''); setMsg('');
+    try {
+      const r = await fapi('/ai/landing-html', { method: 'POST', body: { productName: name, details, language: 'bn' } });
+      setHtml(r.html); setCss(r.css); codeDirty.current = false;
+      setLog((l) => [{ t: 'AI', text: 'নতুন ডিজাইন তৈরি হয়েছে' }, ...l]);
+      await refreshPreview(r.html, r.css);
+    } catch (e) {
+      setErr(e.message);
+    } finally {
+      setBusy('');
+    }
+  }
+
+  async function applyEdit() {
+    if (!instruction.trim()) return;
+    setBusy('edit'); setErr(''); setMsg('');
+    try {
+      const r = await fapi('/ai/landing-html', { method: 'POST', body: { currentHtml: html, currentCss: css, instruction, language: 'bn' } });
+      setHtml(r.html); setCss(r.css); codeDirty.current = false;
+      setLog((l) => [{ t: 'You', text: instruction }, ...l]);
+      setInstruction('');
+      await refreshPreview(r.html, r.css);
+    } catch (e) {
+      setErr(e.message);
+    } finally {
+      setBusy('');
+    }
+  }
+
+  async function save() {
+    setBusy('save'); setErr(''); setMsg('');
+    try {
+      await fapi('/product', { method: 'PUT', body: { builder: { enabled, html, css } } });
+      setMsg(enabled ? 'Saved — the AI design is live on the page.' : 'Saved as draft (turn on “Live on page” to publish).');
+    } catch (e) {
+      setErr(e.message);
+    } finally {
+      setBusy('');
+    }
+  }
+
+  const anyBusy = !!busy;
+
   return (
-    <div className="builder-page">
+    <div className="aib">
       <div className="page-head">
         <div>
-          <h1>Drag &amp; drop builder</h1>
+          <h1>AI landing builder</h1>
           <p className="muted" style={{ margin: '4px 0 0', fontSize: '0.88rem' }}>
-            Drag blocks onto the canvas. The <b>Checkout form</b> and <b>Product gallery</b> blocks stay live — the real order form renders in their place on the published page.
+            Describe the product; AI writes a landing page that fits your system. The order form, offers and gallery stay live. Refine it by asking for changes.
           </p>
         </div>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
           <div className="seg">
-            <button className={device === 'Desktop' ? 'is-active' : ''} onClick={() => switchDevice('Desktop')} title="Desktop"><Icon name="monitor" size={15} /></button>
-            <button className={device === 'Mobile' ? 'is-active' : ''} onClick={() => switchDevice('Mobile')} title="Mobile"><Icon name="smartphone" size={15} /></button>
+            <button className={device === 'desktop' ? 'is-active' : ''} onClick={() => setDevice('desktop')} title="Desktop"><Icon name="monitor" size={15} /></button>
+            <button className={device === 'mobile' ? 'is-active' : ''} onClick={() => setDevice('mobile')} title="Mobile"><Icon name="smartphone" size={15} /></button>
           </div>
-          <button className="btn-ghost sm" onClick={() => editorRef.current?.UndoManager.undo()} title="Undo"><Icon name="undo" size={15} /></button>
-          <button className="btn-ghost sm" onClick={() => editorRef.current?.UndoManager.redo()} title="Redo"><Icon name="redo" size={15} /></button>
-          <label className="builder-live-toggle" title="Show this builder design on the live page">
+          <label className="builder-live-toggle" title="Show this AI design on the live page">
             <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
             <span>Live on page</span>
           </label>
-          <a className="btn-ghost sm" href={current?.slug ? `/funnel-step/${current.slug}/` : '/funnel-step/checkout/'} target="_blank" rel="noreferrer">Preview <Icon name="external" size={14} /></a>
-          <button className="btn-primary" onClick={save} disabled={busy || !loaded}>{busy ? 'Saving…' : 'Save'}</button>
+          <a className="btn-ghost sm" href={current?.slug ? `/funnel-step/${current.slug}/` : '/funnel-step/checkout/'} target="_blank" rel="noreferrer">Live page <Icon name="external" size={14} /></a>
+          <button className="btn-primary" onClick={save} disabled={anyBusy || !loaded || !html}>{busy === 'save' ? 'Saving…' : 'Save'}</button>
         </div>
       </div>
 
+      {!aiConfigured && (
+        <div style={{ margin: '0 0 10px' }}>
+          <Notice type="warn">AI is not configured on the server (set ANTHROPIC_API_KEY). You can still paste/edit HTML manually below.</Notice>
+        </div>
+      )}
+      {err && <div style={{ margin: '0 0 10px' }}><Notice type="err">{err}</Notice></div>}
       {msg && <div style={{ margin: '0 0 10px' }}><Notice type="ok">{msg}</Notice></div>}
 
-      <div className="builder-shell">
-        <aside className="builder-side builder-side-left">
-          <div className="builder-side-title">Blocks</div>
-          <div id="fk-blocks" />
+      <div className="aib-shell">
+        {/* ── Controls ── */}
+        <aside className="aib-panel">
+          <div className="card">
+            <h3 style={{ marginTop: 0 }}>১. প্রোডাক্টের তথ্য দিন</h3>
+            <div className="fld">
+              <label>প্রোডাক্টের নাম</label>
+              <input value={name} onChange={(e) => setName(e.target.value)} placeholder="যেমন: ম্যাগনেটিক স্লিমিং বেল্ট" />
+            </div>
+            <div className="fld">
+              <label>বিস্তারিত / সেলিং পয়েন্ট <span className="muted">(ঐচ্ছিক)</span></label>
+              <textarea rows={4} value={details} onChange={(e) => setDetails(e.target.value)} placeholder="ফিচার, উপকারিতা, টার্গেট কাস্টমার, অফার আইডিয়া, টোন…" />
+            </div>
+            <button className="btn-primary" style={{ width: '100%' }} onClick={generate} disabled={anyBusy || !aiConfigured}>
+              {busy === 'generate' ? 'তৈরি হচ্ছে…' : (html ? '✨ নতুন করে ডিজাইন করো' : '✨ ডিজাইন তৈরি করো')}
+            </button>
+          </div>
+
+          <div className="card">
+            <h3 style={{ marginTop: 0 }}>২. পরিবর্তন চাও?</h3>
+            <p className="muted" style={{ marginTop: 0, fontSize: '0.84rem' }}>প্রিভিউ দেখে যা বদলাতে চাও লিখে দাও — AI ঠিক করে দেবে।</p>
+            <div className="fld">
+              <textarea rows={3} value={instruction} onChange={(e) => setInstruction(e.target.value)}
+                placeholder="যেমন: হিরো সেকশনের রং সবুজ করো, উপরে একটা আর্জেন্সি টাইমার যোগ করো, রিভিউ সেকশন বড় করো…"
+                disabled={!html || !aiConfigured} />
+            </div>
+            <button className="btn-primary" style={{ width: '100%' }} onClick={applyEdit} disabled={anyBusy || !html || !aiConfigured || !instruction.trim()}>
+              {busy === 'edit' ? 'ঠিক করা হচ্ছে…' : 'পরিবর্তন প্রয়োগ করো'}
+            </button>
+
+            {log.length > 0 && (
+              <ul className="aib-log">
+                {log.map((e, i) => (
+                  <li key={i}><b>{e.t}:</b> {e.text}</li>
+                ))}
+              </ul>
+            )}
+          </div>
+
+          <div className="card">
+            <button className="btn-ghost sm" onClick={() => setShowCode((s) => !s)} style={{ width: '100%' }}>
+              {showCode ? 'HTML/CSS কোড লুকাও' : '< > HTML/CSS কোড দেখো / এডিট করো'}
+            </button>
+            {showCode && (
+              <div style={{ marginTop: 10 }}>
+                <div className="fld">
+                  <label>HTML</label>
+                  <textarea className="aib-code" rows={10} value={html} onChange={(e) => { setHtml(e.target.value); codeDirty.current = true; }} spellCheck={false} />
+                </div>
+                <div className="fld">
+                  <label>CSS</label>
+                  <textarea className="aib-code" rows={6} value={css} onChange={(e) => { setCss(e.target.value); codeDirty.current = true; }} spellCheck={false} />
+                </div>
+                <button className="btn-ghost sm" onClick={() => refreshPreview()} disabled={anyBusy}>প্রিভিউ রিফ্রেশ করো</button>
+              </div>
+            )}
+          </div>
         </aside>
-        <div className="builder-canvas-wrap">
-          {!loaded && <p className="muted" style={{ padding: 16 }}>Loading editor…</p>}
-          <div ref={holder} className="builder-canvas" />
+
+        {/* ── Live preview ── */}
+        <div className="aib-preview-wrap">
+          <div className="aib-preview-bar">
+            <span className="muted" style={{ fontSize: '0.82rem' }}>
+              {busy === 'preview' ? 'প্রিভিউ লোড হচ্ছে…' : 'লাইভ প্রিভিউ (checkout ও gallery আসল)'}
+            </span>
+            {html && <button className="btn-ghost sm" onClick={() => refreshPreview()} disabled={anyBusy}><Icon name="refresh" size={13} /> রিফ্রেশ</button>}
+          </div>
+          <div className={'aib-preview-stage ' + (device === 'mobile' ? 'is-mobile' : '')}>
+            {html ? (
+              <iframe title="preview" className="aib-iframe" srcDoc={srcDoc} />
+            ) : (
+              <div className="aib-empty">
+                <div style={{ fontSize: 40 }}>✨</div>
+                <p>প্রোডাক্টের তথ্য দিয়ে <b>“ডিজাইন তৈরি করো”</b> চাপো — এখানে লাইভ প্রিভিউ দেখাবে।</p>
+              </div>
+            )}
+          </div>
         </div>
-        <aside className="builder-side builder-side-right">
-          <div className="builder-side-title">Settings</div>
-          <div id="fk-selectors" />
-          <div id="fk-styles" />
-          <div id="fk-traits" />
-          <div className="builder-side-title">Layers</div>
-          <div id="fk-layers" />
-        </aside>
       </div>
     </div>
   );

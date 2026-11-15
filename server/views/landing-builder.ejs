@@ -118,6 +118,10 @@
     </div>
   </div>
 
+  <%# In admin preview (preview=true) the scripts are skipped so a preview never
+      fires tracking pixels or captures a draft order; the static markup still
+      shows the full design. The live page passes no `preview`, so it runs normally. %>
+  <% if (typeof preview === 'undefined' || !preview) { %>
   <script>
     window.__FUNNEL__ = {
       offers: <%- JSON.stringify(offers.map(function(o){ return { id: String(o._id), price: o.price, title: o.title, image: o.image || '' }; })) %>,
@@ -133,5 +137,6 @@
   </script>
   <script src="/public/js/tracker.js?v=<%= assetVersion %>" defer></script>
   <script src="/public/js/checkout.js?v=<%= assetVersion %>" defer></script>
+  <% } %>
 </body>
 </html>

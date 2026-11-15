@@ -103,4 +103,66 @@ export async function generateLandingContent({ productName, notes = '', language
   };
 }
 
-export default { aiConfigured, generateLandingContent, AINotConfiguredError };
+// ── AI landing BUILDER (full HTML) ───────────────────────────
+// Unlike generateLandingContent (which fills fixed copy fields), this produces a
+// complete landing-page body (HTML + CSS) that the builder render pipeline shows
+// via Product.builder. The model MUST keep the live order form + gallery by
+// emitting the fk-dyn-* placeholders the server replaces with real partials.
+
+function builderSystemPrompt(language) {
+  const lang = language === 'en' ? 'English' : 'Bangla (বাংলা)';
+  return [
+    `You are a landing-page builder for a Bangladeshi single-product cash-on-delivery (COD) e-commerce funnel.`,
+    `You output the BODY of a high-converting, mobile-first landing page as HTML + CSS that plugs into an existing system.`,
+    ``,
+    `Return ONLY a single JSON object (no markdown, no commentary) with exactly two string keys:`,
+    `- "html": the page body markup (NO <html>, <head>, <body>, <script>, <style>, <iframe> tags).`,
+    `- "css": plain CSS rules for the classes you used (NO <style> tag). Include @media rules for mobile.`,
+    ``,
+    `HARD REQUIREMENTS — the page breaks without these:`,
+    `1. Include EXACTLY ONE \`<section class="fk-dyn fk-dyn-checkout"></section>\` where the order form belongs. The server injects the real, working checkout form here. NEVER write your own <form>, inputs, offer cards or order button inside it — leave it empty.`,
+    `2. Include EXACTLY ONE \`<section class="fk-dyn fk-dyn-gallery"></section>\` where the product image slider belongs. The server injects the real gallery. Leave it empty.`,
+    `3. Put the checkout block high on the page (COD buyers decide fast). A strong hero above it, then the checkout, then benefits/trust/reviews below.`,
+    `4. For any "order now" call-to-action button, use \`<a class="fk-btn js-scroll-checkout" href="#checkout">…</a>\` so it scrolls to the injected form. Do not invent checkout buttons of your own.`,
+    `5. Use these existing utility classes freely: fk-container (centered width wrapper — wrap each section's content in one), fk-sec (section vertical padding), fk-row + fk-col (responsive columns), fk-h (heading), fk-text (paragraph), fk-btn (button). You may add your OWN classes and style them in "css".`,
+    `6. NO external resources: no CDNs, Google Fonts, <link>, remote images, background-image URLs, or <script>. Use only text, emoji, CSS shapes/gradients, and the two dynamic blocks. The system font + stylesheet are already loaded.`,
+    ``,
+    `Write ALL customer-facing text in ${lang}. Punchy, benefit-led, trustworthy. No fake medical or health claims.`,
+  ].join('\n');
+}
+
+/**
+ * Generate or iteratively edit a full landing-page body.
+ * - generate: pass { productName, details }.
+ * - edit: pass { currentHtml, currentCss, instruction } (productName optional).
+ * @returns {Promise<{ html: string, css: string }>}
+ */
+export async function generateLandingHtml({ productName = '', details = '', language = 'bn', currentHtml = '', currentCss = '', instruction = '' } = {}) {
+  if (!aiConfigured()) throw new AINotConfiguredError();
+  const editing = !!(currentHtml && instruction);
+  const name = String(productName || '').trim();
+  if (!editing && !name) throw new Error('Enter a product name.');
+
+  const userMsg = editing
+    ? `Here is the current landing page.\n\n<current_html>\n${String(currentHtml).slice(0, 24000)}\n</current_html>\n\n<current_css>\n${String(currentCss).slice(0, 12000)}\n</current_css>\n\n` +
+      `Apply this change, keeping everything else intact and keeping both fk-dyn placeholders exactly once:\n${String(instruction).slice(0, 2000)}\n\nReturn the FULL updated JSON now.`
+    : `Product: ${name}\n` +
+      (details ? `Seller notes / details: ${String(details).slice(0, 3000)}\n` : '') +
+      `Build the landing page JSON now.`;
+
+  const resp = await client().messages.create({
+    model: 'claude-opus-5-5',
+    max_tokens: 8000,
+    system: builderSystemPrompt(language),
+    messages: [{ role: 'user', content: userMsg }],
+  });
+
+  const textBlock = (resp.content || []).find((b) => b.type === 'text');
+  const data = extractJson(textBlock?.text);
+  return {
+    html: typeof data?.html === 'string' ? data.html : '',
+    css: typeof data?.css === 'string' ? data.css : '',
+  };
+}
+
+export default { aiConfigured, generateLandingContent, generateLandingHtml, AINotConfiguredError };

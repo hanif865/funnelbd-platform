@@ -7,9 +7,13 @@ import {
   DeliveryZone,
   FIELD_TYPES,
 } from '../models/index.js';
-import { getDefaultProductId } from '../services/catalog.cache.js';
+import { getDefaultProductId, getCatalog } from '../services/catalog.cache.js';
 import { isTemplate, isLayout } from '../config/templates.js';
-import { sanitizeBuilderHtml, sanitizeBuilderCss } from '../utils/sanitizeBuilder.js';
+import { sanitizeBuilderHtml, sanitizeBuilderCss, injectDynamicBlocks } from '../utils/sanitizeBuilder.js';
+import { getFunnelSetting } from '../services/settings.service.js';
+import { getTrackingConfig, toPublicConfig } from '../services/tracking/config.js';
+import { storePhoneLinks } from '../services/storeInfo.js';
+import { buildSrcset, thumbUrl } from '../services/image.service.js';
 
 // The tenant this request belongs to (set by auth middleware), as an ObjectId.
 function acct(req) {
@@ -84,6 +88,57 @@ export async function updateProduct(req, res, next) {
     }
     await product.save();
     res.json({ ok: true, product });
+  } catch (err) {
+    next(err);
+  }
+}
+
+/**
+ * POST /api/admin/product/builder-preview → render the targeted funnel's landing
+ * page with DRAFT builder html/css (from the request body), without saving or
+ * going live. The real checkout/gallery partials are injected just like the live
+ * page, so the admin sees an accurate preview. Tracking scripts are omitted
+ * (`preview: true`) so a preview never fires pixels or captures a draft order.
+ */
+export async function previewBuilder(req, res, next) {
+  try {
+    const accountId = acct(req);
+    const pid = await targetFunnel(req);
+    const prod = pid ? await Product.findOne({ _id: pid, accountId }).lean() : null;
+    if (!prod) return res.status(404).send('কোনো ফানেল পাওয়া যায়নি।');
+
+    const { product, offers, fields, zones } = await getCatalog(accountId, prod.slug);
+    if (!product) return res.status(404).send('ফানেলের কনটেন্ট পাওয়া যায়নি।');
+
+    const aid = product.accountId || null;
+    const [storeInfo, freeDelivery, trackingCfg] = await Promise.all([
+      getFunnelSetting('storeInfo', product._id, aid, {}),
+      getFunnelSetting('freeDelivery', product._id, aid, { enabled: false, threshold: 0, allFree: false }),
+      getTrackingConfig(product._id, aid),
+    ]);
+    const defaultOffer = offers.find((o) => o.isDefault) || offers[0] || null;
+    const defaultZone = zones.find((z) => z.isDefault) || zones[0] || null;
+
+    res.render('landing-builder', {
+      product,
+      offers,
+      fields,
+      zones,
+      settings: { storeInfo, freeDelivery },
+      storePhones: storePhoneLinks(storeInfo),
+      imgSrcset: buildSrcset,
+      imgThumb: thumbUrl,
+      tracking: toPublicConfig(trackingCfg),
+      defaultOfferId: defaultOffer ? String(defaultOffer._id) : '',
+      defaultZoneId: defaultZone ? String(defaultZone._id) : '',
+      productId: String(product._id),
+      accountId: product.accountId ? String(product.accountId) : null,
+      baseUrl: req.app.locals.baseUrl,
+      builderHtml: sanitizeBuilderHtml(req.body?.html || ''),
+      builderCss: sanitizeBuilderCss(req.body?.css || ''),
+      injectDynamicBlocks,
+      preview: true,
+    });
   } catch (err) {
     next(err);
   }
