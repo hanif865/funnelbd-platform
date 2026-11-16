@@ -238,4 +238,48 @@ export async function generateAdsReportInsight({ report, question = '', language
   return String(text || '').trim();
 }
 
-export default { aiConfigured, aiProvider, generateLandingContent, generateLandingHtml, generateAdsReportInsight, AINotConfiguredError };
+// ── AI ad-plan drafter (guided launch) ──────────────────────
+// Drafts the creative + budget + audience for a new Meta ad from the funnel's
+// product. It does NOT choose the objective, geo or optimization — the service
+// fixes those to an always-valid combo (Bangladesh, pixel-aware) so the Graph
+// payload can never be malformed by the model. Nothing here creates or spends.
+
+function adPlanSystemPrompt(language) {
+  const lang = language === 'en' ? 'English' : 'Bangla (বাংলা)';
+  return [
+    `You are a Meta (Facebook) ads copywriter for a Bangladeshi single-product cash-on-delivery (COD) e-commerce funnel.`,
+    `Draft a conversion-focused ad for the given product. The ad links to the product's landing page.`,
+    `Return ONLY a single JSON object (no markdown, no commentary) with exactly these keys:`,
+    `- "campaignName": string — a short internal name (e.g. "Slimming Belt — COD — <month>"). English is fine here.`,
+    `- "primaryText": string — the main ad body (2–4 short lines, benefit-led, with 1–3 tasteful emojis). Customer-facing.`,
+    `- "headline": string — max ~40 chars, punchy. Customer-facing.`,
+    `- "description": string — max ~30 chars, a supporting line (e.g. "Cash on delivery"). Customer-facing.`,
+    `- "cta": one of SHOP_NOW, ORDER_NOW, BUY_NOW, GET_OFFER, LEARN_MORE.`,
+    `- "dailyBudget": number — a sensible starting DAILY budget in BDT for a COD test (a realistic beginner value, e.g. 300–800).`,
+    `- "ageMin": integer 13–65. "ageMax": integer 13–65 (>= ageMin).`,
+    `- "genders": one of "all", "male", "female" — based on who the product suits.`,
+    `Write campaignName in English; write primaryText, headline and description in ${lang}. No fake medical or health claims. Do not invent prices or guarantees not implied by the product.`,
+  ].join('\n');
+}
+
+/**
+ * Draft an ad plan from product details. Returns the model's suggested copy +
+ * budget + audience (the service validates/normalises before use).
+ * @param {{ productName:string, details?:string, language?:'bn'|'en' }} input
+ * @returns {Promise<object>}
+ */
+export async function generateAdPlan({ productName, details = '', language = 'bn' } = {}) {
+  if (!aiConfigured()) throw new AINotConfiguredError();
+  const name = String(productName || '').trim();
+  if (!name) throw new Error('A product name is required to draft an ad.');
+
+  const user =
+    `Product: ${name}\n` +
+    (details ? `Details / benefits: ${String(details).slice(0, 2000)}\n` : '') +
+    `Draft the ad plan JSON now.`;
+
+  const text = await callModel({ system: adPlanSystemPrompt(language), user, maxTokens: 1200 });
+  return extractJson(text);
+}
+
+export default { aiConfigured, aiProvider, generateLandingContent, generateLandingHtml, generateAdsReportInsight, generateAdPlan, AINotConfiguredError };

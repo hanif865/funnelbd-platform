@@ -1,7 +1,7 @@
 import { useEffect, useState, useCallback } from 'react';
 import { api } from '../api.js';
 import { money, num } from '../constants.js';
-import { FunnelFilter } from '../funnel.jsx';
+import { FunnelFilter, useFunnel } from '../funnel.jsx';
 import { Pill, Notice } from '../components/ui.jsx';
 import Icon from '../components/Icon.jsx';
 
@@ -152,12 +152,182 @@ function AdsReport() {
   );
 }
 
+const CTAS = ['SHOP_NOW', 'ORDER_NOW', 'BUY_NOW', 'GET_OFFER', 'LEARN_MORE'];
+const GENDERS = [{ k: 'all', l: 'Everyone' }, { k: 'female', l: 'Women' }, { k: 'male', l: 'Men' }];
+const LAUNCH_COLOR = { active: '#10b981', paused: '#6b7280', failed: '#dc2626' };
+
+// Guided ad launch: pick a funnel → AI drafts a plan → review/edit → create the
+// whole campaign PAUSED → explicit Activate (the spending step, behind a confirm).
+function AdCreate({ cfg, onConfigure }) {
+  const { funnels } = useFunnel();
+  const [funnel, setFunnel] = useState('');
+  const [plan, setPlan] = useState(null);
+  const [meta, setMeta] = useState(null);
+  const [drafting, setDrafting] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [msg, setMsg] = useState(null);
+  const [launches, setLaunches] = useState([]);
+  const [busyId, setBusyId] = useState('');
+
+  useEffect(() => { if (funnels.length && !funnel) setFunnel(String(funnels[0]._id)); }, [funnels, funnel]);
+
+  const loadLaunches = useCallback(async () => {
+    try { setLaunches((await api('/meta/ads/launches')).launches || []); } catch { /* ignore */ }
+  }, []);
+  useEffect(() => { loadLaunches(); }, [loadLaunches]);
+
+  const set = (k, v) => setPlan((p) => ({ ...p, [k]: v }));
+
+  async function draft() {
+    if (!funnel) return;
+    setDrafting(true); setMsg(null); setPlan(null);
+    try {
+      const d = await api('/meta/ads/plan', { method: 'POST', body: { funnel } });
+      setPlan(d.plan); setMeta(d.meta);
+      if (!d.meta.aiUsed) setMsg({ ok: true, text: 'AI is off on the server — showing an editable draft from your product. Set an API key to get AI-written copy.' });
+    } catch (e) { setMsg({ ok: false, text: e.message }); }
+    finally { setDrafting(false); }
+  }
+
+  async function create() {
+    setCreating(true); setMsg(null);
+    try {
+      const d = await api('/meta/ads/launch', { method: 'POST', body: { funnel, plan } });
+      setMsg({ ok: true, text: 'Created as PAUSED — nothing is spending yet. Review it in the list below, then Activate when ready.' });
+      setPlan(null); setMeta(null);
+      setLaunches((list) => [d.launch, ...list]);
+    } catch (e) { setMsg({ ok: false, text: e.message }); }
+    finally { setCreating(false); }
+  }
+
+  async function activate(l) {
+    if (!window.confirm(`Activate "${l.name}"?\n\nThis starts spending about ৳${l.dailyBudget}/day on Meta until you pause it.`)) return;
+    setBusyId(l._id); setMsg(null);
+    try {
+      const d = await api(`/meta/ads/launch/${l._id}/activate`, { method: 'POST' });
+      setLaunches((list) => list.map((x) => (x._id === l._id ? d.launch : x)));
+    } catch (e) { setMsg({ ok: false, text: e.message }); }
+    finally { setBusyId(''); }
+  }
+
+  async function pause(l) {
+    setBusyId(l._id); setMsg(null);
+    try {
+      const d = await api(`/meta/ads/launch/${l._id}/pause`, { method: 'POST' });
+      setLaunches((list) => list.map((x) => (x._id === l._id ? d.launch : x)));
+    } catch (e) { setMsg({ ok: false, text: e.message }); }
+    finally { setBusyId(''); }
+  }
+
+  return (
+    <div style={{ marginTop: 28 }}>
+      <div className="page-head" style={{ alignItems: 'center' }}>
+        <div>
+          <h2 style={{ margin: 0 }}>Create an ad</h2>
+          <p className="muted" style={{ margin: 0 }}>AI drafts a campaign for a funnel. It’s created <b>paused</b> — you activate it yourself.</p>
+        </div>
+      </div>
+
+      {!cfg.canCreate && (
+        <Notice type="err">
+          Add your <b>Facebook Page id</b> in the connection settings before creating ads.{' '}
+          <button className="btn-ghost sm" onClick={onConfigure}>Open settings</button>
+        </Notice>
+      )}
+      {msg && <Notice type={msg.ok ? 'ok' : 'err'}>{msg.text}</Notice>}
+
+      <div className="card">
+        <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end', flexWrap: 'wrap' }}>
+          <div className="fld" style={{ margin: 0, minWidth: 220 }}>
+            <label>Funnel to advertise</label>
+            <select value={funnel} onChange={(e) => setFunnel(e.target.value)}>
+              {funnels.map((f) => <option key={f._id} value={f._id}>{f.name || f.slug}</option>)}
+            </select>
+          </div>
+          <button className="btn-primary" onClick={draft} disabled={drafting || !funnel || !cfg.canCreate}>
+            <Icon name="sparkles" size={15} /> {drafting ? 'Drafting…' : 'Draft with AI'}
+          </button>
+        </div>
+
+        {plan && (
+          <div style={{ marginTop: 18, borderTop: '1px solid var(--border,#e5e7eb)', paddingTop: 16 }}>
+            <div className="two-col">
+              <div className="fld"><label>Campaign name (internal)</label>
+                <input value={plan.campaignName} onChange={(e) => set('campaignName', e.target.value)} /></div>
+              <div className="fld"><label>Daily budget (৳)</label>
+                <input type="number" min="100" value={plan.dailyBudget} onChange={(e) => set('dailyBudget', e.target.value)} /></div>
+            </div>
+            <div className="fld"><label>Primary text (ad body)</label>
+              <textarea rows={4} value={plan.primaryText} onChange={(e) => set('primaryText', e.target.value)} /></div>
+            <div className="two-col">
+              <div className="fld"><label>Headline</label>
+                <input value={plan.headline} onChange={(e) => set('headline', e.target.value)} /></div>
+              <div className="fld"><label>Description</label>
+                <input value={plan.description} onChange={(e) => set('description', e.target.value)} /></div>
+            </div>
+            <div className="two-col">
+              <div className="fld"><label>Button</label>
+                <select value={plan.cta} onChange={(e) => set('cta', e.target.value)}>{CTAS.map((c) => <option key={c} value={c}>{c.replace(/_/g, ' ')}</option>)}</select></div>
+              <div className="fld"><label>Audience</label>
+                <select value={plan.genders} onChange={(e) => set('genders', e.target.value)}>{GENDERS.map((g) => <option key={g.k} value={g.k}>{g.l}</option>)}</select></div>
+            </div>
+            <div className="two-col">
+              <div className="fld"><label>Age min</label>
+                <input type="number" min="13" max="65" value={plan.ageMin} onChange={(e) => set('ageMin', e.target.value)} /></div>
+              <div className="fld"><label>Age max</label>
+                <input type="number" min="13" max="65" value={plan.ageMax} onChange={(e) => set('ageMax', e.target.value)} /></div>
+            </div>
+            <div className="fld"><label>Destination link</label>
+              <input value={plan.destinationUrl} onChange={(e) => set('destinationUrl', e.target.value)} /></div>
+            <div className="fld"><label>Image URL</label>
+              <input value={plan.imageUrl} onChange={(e) => set('imageUrl', e.target.value)} placeholder="https://…" />
+              {plan.imageUrl ? <img src={plan.imageUrl} alt="" style={{ marginTop: 8, maxHeight: 120, borderRadius: 8 }} onError={(e) => { e.target.style.display = 'none'; }} /> : null}
+            </div>
+            <p className="muted" style={{ fontSize: '.78rem' }}>Targets Bangladesh. {meta?.pixelConfigured ? 'Optimised for purchases (pixel connected).' : 'Optimised for link clicks (no pixel connected).'} Age/audience tune the reach.</p>
+            <div className="save-bar" style={{ display: 'flex', gap: 8 }}>
+              <button className="btn-primary" onClick={create} disabled={creating}>{creating ? 'Creating…' : 'Create (paused)'}</button>
+              <button className="btn-ghost" onClick={() => setPlan(null)} disabled={creating}>Discard</button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {launches.length > 0 && (
+        <div style={{ marginTop: 18 }}>
+          <h3 style={{ marginBottom: 8 }}>Your launches</h3>
+          <div className="table-wrap">
+            <table className="table">
+              <thead><tr><th>Campaign</th><th>Status</th><th className="num">Daily budget</th><th>Created</th><th>Action</th></tr></thead>
+              <tbody>
+                {launches.map((l) => (
+                  <tr key={l._id}>
+                    <td className="cell-strong">{l.name}{l.error ? <div className="muted" style={{ fontSize: '.75rem', color: '#dc2626' }}>{l.error}</div> : null}</td>
+                    <td><Pill color={LAUNCH_COLOR[l.status] || '#6b7280'} small>{l.status}</Pill></td>
+                    <td className="num">{money(l.dailyBudget)}</td>
+                    <td className="muted">{new Date(l.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</td>
+                    <td>
+                      {l.status === 'paused' && <button className="btn-primary sm" disabled={busyId === l._id} onClick={() => activate(l)}>{busyId === l._id ? '…' : 'Activate'}</button>}
+                      {l.status === 'active' && <button className="btn-ghost sm danger" disabled={busyId === l._id} onClick={() => pause(l)}>{busyId === l._id ? '…' : 'Pause'}</button>}
+                      {l.status === 'failed' && <span className="muted">—</span>}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="muted" style={{ fontSize: '.78rem', marginTop: 8 }}>Activating starts real spend on Meta. New ads are always created paused; Claude never activates them for you.</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
 // Per-tenant Meta Ads control: paste a token + ad account, then view campaigns
 // and pause/resume them. Account-scoped via the JWT (not funnel-scoped).
 export default function MetaAds() {
   const [cfg, setCfg] = useState(null);
   const [showSettings, setShowSettings] = useState(false);
-  const [form, setForm] = useState({ accessToken: '', adAccountId: '' });
+  const [form, setForm] = useState({ accessToken: '', adAccountId: '', pageId: '', pixelId: '' });
   const [campaigns, setCampaigns] = useState([]);
   const [loadingC, setLoadingC] = useState(false);
   const [msg, setMsg] = useState(null);
@@ -166,7 +336,7 @@ export default function MetaAds() {
   const loadCfg = useCallback(async () => {
     const d = await api('/meta');
     setCfg(d);
-    setForm((f) => ({ ...f, adAccountId: d.adAccountId || '' }));
+    setForm((f) => ({ ...f, adAccountId: d.adAccountId || '', pageId: d.pageId || '', pixelId: d.pixelId || '' }));
     return d;
   }, []);
 
@@ -231,6 +401,12 @@ export default function MetaAds() {
             <div className="fld"><label>Ad account id</label>
               <input placeholder="act_1234567890 or 1234567890" value={form.adAccountId} onChange={(e) => setForm({ ...form, adAccountId: e.target.value })} />
             </div>
+            <div className="fld"><label>Facebook Page id <span className="muted">(needed to create ads)</span></label>
+              <input placeholder="1234567890" value={form.pageId} onChange={(e) => setForm({ ...form, pageId: e.target.value })} />
+            </div>
+            <div className="fld"><label>Pixel id <span className="muted">(optional — enables purchase optimisation)</span></label>
+              <input placeholder="1234567890" value={form.pixelId} onChange={(e) => setForm({ ...form, pixelId: e.target.value })} />
+            </div>
           </div>
           <div className="save-bar"><button className="btn-primary" onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save & connect'}</button></div>
         </div>
@@ -267,6 +443,7 @@ export default function MetaAds() {
         )
       )}
 
+      {cfg.connected && <AdCreate cfg={cfg} onConfigure={() => setShowSettings(true)} />}
       {cfg.connected && <AdsReport />}
     </div>
   );

@@ -1,9 +1,10 @@
 import mongoose from 'mongoose';
 import {
-  getMetaConfig, saveMetaConfig, metaConnected,
+  getMetaConfig, saveMetaConfig, metaConnected, metaCanCreate,
   listCampaigns as svcListCampaigns, setCampaignStatus as svcSetStatus, MetaError,
 } from '../services/meta.service.js';
 import { buildAdsReport } from '../services/adsReport.service.js';
+import * as adLaunch from '../services/adLaunch.service.js';
 import { generateAdsReportInsight, aiConfigured, AINotConfiguredError } from '../services/ai.service.js';
 
 function acct(req) {
@@ -20,9 +21,15 @@ function productId(req) {
 /** Map a service error to the right HTTP status (shared by the report handlers). */
 function sendServiceError(res, err, next) {
   if (err instanceof MetaError) {
-    return res.status(/not connected/i.test(err.message) ? 400 : 502).json({ error: err.message });
+    // Precondition / validation problems the user can fix → 400; a real Graph
+    // API failure → 502.
+    const precondition = /not connected|not ready|connect a|required|invalid|cannot be activated/i.test(err.message);
+    return res.status(precondition ? 400 : 502).json({ error: err.message });
   }
   if (err instanceof AINotConfiguredError) return res.status(503).json({ error: err.message });
+  if (/not found|invalid launch id|pick a funnel|funnel not found/i.test(err.message || '')) {
+    return res.status(400).json({ error: err.message });
+  }
   return next(err);
 }
 
@@ -34,7 +41,10 @@ export async function getMetaSettings(req, res, next) {
     const cfg = await getMetaConfig(acct(req));
     res.json({
       connected: metaConnected(cfg),
+      canCreate: metaCanCreate(cfg),
       adAccountId: cfg.adAccountId,
+      pageId: cfg.pageId,
+      pixelId: cfg.pixelId,
       accessToken: mask(cfg.accessToken),
       accessTokenSet: !!cfg.accessToken,
     });
@@ -47,8 +57,8 @@ export async function getMetaSettings(req, res, next) {
 export async function updateMetaSettings(req, res, next) {
   try {
     const b = req.body || {};
-    const cfg = await saveMetaConfig(acct(req), { accessToken: b.accessToken, adAccountId: b.adAccountId });
-    res.json({ ok: true, connected: metaConnected(cfg), adAccountId: cfg.adAccountId, accessToken: mask(cfg.accessToken), accessTokenSet: !!cfg.accessToken });
+    const cfg = await saveMetaConfig(acct(req), { accessToken: b.accessToken, adAccountId: b.adAccountId, pageId: b.pageId, pixelId: b.pixelId });
+    res.json({ ok: true, connected: metaConnected(cfg), canCreate: metaCanCreate(cfg), adAccountId: cfg.adAccountId, pageId: cfg.pageId, pixelId: cfg.pixelId, accessToken: mask(cfg.accessToken), accessTokenSet: !!cfg.accessToken });
   } catch (err) {
     next(err);
   }
@@ -102,4 +112,67 @@ export async function askAdsReport(req, res, next) {
   }
 }
 
-export default { getMetaSettings, updateMetaSettings, listCampaigns, setCampaignStatus, getAdsReport, askAdsReport };
+const adminName = (req) => req.admin?.name || req.admin?.email || 'admin';
+
+/** POST /api/admin/meta/ads/plan → AI-drafted (editable) ad plan for a funnel. */
+export async function draftAdPlan(req, res, next) {
+  try {
+    const pid = req.body?.funnel || req.body?.productId;
+    const out = await adLaunch.draftPlan(acct(req), pid, { language: req.body?.language });
+    res.json(out);
+  } catch (err) {
+    if (err instanceof AINotConfiguredError) return res.status(503).json({ error: err.message });
+    if (err instanceof MetaError) return res.status(/not connected|not ready/i.test(err.message) ? 400 : 502).json({ error: err.message });
+    if (/funnel|product/i.test(err.message)) return res.status(400).json({ error: err.message });
+    next(err);
+  }
+}
+
+/** POST /api/admin/meta/ads/launch → create the campaign (all PAUSED). */
+export async function createAdLaunch(req, res, next) {
+  try {
+    const launch = await adLaunch.createLaunch(acct(req), req.body?.plan || {}, {
+      productId: req.body?.funnel || req.body?.productId,
+      by: adminName(req),
+    });
+    res.json({ launch });
+  } catch (err) {
+    sendServiceError(res, err, next);
+  }
+}
+
+/** POST /api/admin/meta/ads/launch/:id/activate → go live (the spending step). */
+export async function activateAdLaunch(req, res, next) {
+  try {
+    const launch = await adLaunch.activateLaunch(acct(req), req.params.id, { by: adminName(req) });
+    res.json({ launch });
+  } catch (err) {
+    sendServiceError(res, err, next);
+  }
+}
+
+/** POST /api/admin/meta/ads/launch/:id/pause → stop an active launch. */
+export async function pauseAdLaunch(req, res, next) {
+  try {
+    const launch = await adLaunch.pauseLaunch(acct(req), req.params.id, { by: adminName(req) });
+    res.json({ launch });
+  } catch (err) {
+    sendServiceError(res, err, next);
+  }
+}
+
+/** GET /api/admin/meta/ads/launches?funnel= → this account's launches. */
+export async function listAdLaunches(req, res, next) {
+  try {
+    const launches = await adLaunch.listLaunches(acct(req), productId(req));
+    res.json({ launches });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export default {
+  getMetaSettings, updateMetaSettings, listCampaigns, setCampaignStatus,
+  getAdsReport, askAdsReport,
+  draftAdPlan, createAdLaunch, activateAdLaunch, pauseAdLaunch, listAdLaunches,
+};
