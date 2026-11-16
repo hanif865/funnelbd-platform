@@ -1,8 +1,156 @@
 import { useEffect, useState, useCallback } from 'react';
 import { api } from '../api.js';
 import { money, num } from '../constants.js';
+import { FunnelFilter } from '../funnel.jsx';
 import { Pill, Notice } from '../components/ui.jsx';
 import Icon from '../components/Icon.jsx';
+
+const RANGES = [
+  { key: 'today', label: 'Today' },
+  { key: 'yesterday', label: 'Yesterday' },
+  { key: 'last_7d', label: 'Last 7 days' },
+  { key: 'last_14d', label: 'Last 14 days' },
+  { key: 'last_30d', label: 'Last 30 days' },
+  { key: 'this_month', label: 'This month' },
+];
+
+/** ROAS colour cue: ≥2× green, ≥1× amber, <1× red, no data grey. */
+function roasColor(r) {
+  if (r == null) return '#94a3b8';
+  if (r >= 2) return '#059669';
+  if (r >= 1) return '#d97706';
+  return '#dc2626';
+}
+const roasText = (r) => (r == null ? '—' : r.toFixed(2) + '×');
+
+// Read-only spend + ROAS report with an AI analyst box. Joins Meta campaign
+// spend to FunnelBD order revenue (matched via tracking.campaignId). No action
+// here spends money or changes an ad — analysis only.
+function AdsReport() {
+  const [range, setRange] = useState('last_7d');
+  const [funnel, setFunnel] = useState(''); // '' = all funnels
+  const [report, setReport] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [err, setErr] = useState(null);
+
+  const [aiOn, setAiOn] = useState(false);
+  const [question, setQuestion] = useState('');
+  const [answer, setAnswer] = useState('');
+  const [asking, setAsking] = useState(false);
+
+  const load = useCallback(async () => {
+    setLoading(true); setErr(null);
+    try { setReport((await api('/meta/report', { params: { range, funnel: funnel || undefined } })).report); }
+    catch (e) { setErr(e.message); setReport(null); }
+    finally { setLoading(false); }
+  }, [range, funnel]);
+
+  useEffect(() => { load(); }, [load]);
+  useEffect(() => { api('/ai/status').then((d) => setAiOn(!!d.configured)).catch(() => setAiOn(false)); }, []);
+
+  async function ask(overview) {
+    setAsking(true); setAnswer('');
+    try {
+      const d = await api('/meta/report/ask', {
+        method: 'POST',
+        body: { range, funnel: funnel || undefined, question: overview ? '' : question },
+      });
+      setAnswer(d.answer || '');
+      if (d.report) setReport(d.report);
+    } catch (e) { setAnswer('⚠️ ' + e.message); }
+    finally { setAsking(false); }
+  }
+
+  const t = report?.totals;
+
+  return (
+    <div style={{ marginTop: 28 }}>
+      <div className="page-head" style={{ alignItems: 'center' }}>
+        <div>
+          <h2 style={{ margin: 0 }}>Reports &amp; ROAS</h2>
+          <p className="muted" style={{ margin: 0 }}>Ad spend matched to your order revenue. Read-only — nothing here changes an ad.</p>
+        </div>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          <FunnelFilter value={funnel} onChange={setFunnel} />
+          <select value={range} onChange={(e) => setRange(e.target.value)} className="funnel-filter">
+            {RANGES.map((r) => <option key={r.key} value={r.key}>{r.label}</option>)}
+          </select>
+          <button className="btn-ghost" onClick={load} disabled={loading}><Icon name="refresh" size={15} /> Refresh</button>
+        </div>
+      </div>
+
+      {err && <Notice type="err">{err}</Notice>}
+      {loading && !report && <p className="muted">Loading report…</p>}
+
+      {report && (
+        <>
+          <div className="stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))', gap: 12, margin: '12px 0 16px' }}>
+            <div className="card" style={{ padding: 14 }}><div className="muted" style={{ fontSize: '.8rem' }}>Spend</div><div style={{ fontSize: '1.35rem', fontWeight: 700 }}>{money(Math.round(t.spend))}</div></div>
+            <div className="card" style={{ padding: 14 }}><div className="muted" style={{ fontSize: '.8rem' }}>Orders (from ads)</div><div style={{ fontSize: '1.35rem', fontWeight: 700 }}>{num(t.attributedOrders)}</div><div className="muted" style={{ fontSize: '.75rem' }}>{num(t.allOrders)} total · {num(t.unattributedOrders)} untagged</div></div>
+            <div className="card" style={{ padding: 14 }}><div className="muted" style={{ fontSize: '.8rem' }}>ROAS (placed)</div><div style={{ fontSize: '1.35rem', fontWeight: 700, color: roasColor(t.attributedRoas) }}>{roasText(t.attributedRoas)}</div><div className="muted" style={{ fontSize: '.75rem' }}>blended {roasText(t.blendedRoas)}</div></div>
+            <div className="card" style={{ padding: 14 }}><div className="muted" style={{ fontSize: '.8rem' }}>ROAS (delivered)</div><div style={{ fontSize: '1.35rem', fontWeight: 700, color: roasColor(t.attributedDeliveredRoas) }}>{roasText(t.attributedDeliveredRoas)}</div><div className="muted" style={{ fontSize: '.75rem' }}>realised COD cash</div></div>
+            <div className="card" style={{ padding: 14 }}><div className="muted" style={{ fontSize: '.8rem' }}>Avg. cost / order</div><div style={{ fontSize: '1.35rem', fontWeight: 700 }}>{t.avgCpa != null ? money(t.avgCpa) : '—'}</div></div>
+          </div>
+
+          {report.rows.length === 0 ? (
+            <div className="empty">No campaigns in this ad account for {report.rangeLabel.toLowerCase()}.</div>
+          ) : (
+            <div className="table-wrap">
+              <table className="table">
+                <thead>
+                  <tr><th>Campaign</th><th>Status</th><th className="num">Spend</th><th className="num">Orders</th><th className="num">Revenue</th><th className="num">Delivered</th><th className="num">ROAS</th><th className="num">Cost/order</th></tr>
+                </thead>
+                <tbody>
+                  {report.rows.map((r) => (
+                    <tr key={r.id}>
+                      <td className="cell-strong">{r.name}</td>
+                      <td><Pill color={r.status === 'ACTIVE' ? '#10b981' : '#6b7280'} small>{r.status}</Pill></td>
+                      <td className="num">{money(Math.round(r.spend))}</td>
+                      <td className="num">{num(r.orders)}</td>
+                      <td className="num">{money(r.revenue)}</td>
+                      <td className="num">{money(r.deliveredRevenue)}</td>
+                      <td className="num" style={{ fontWeight: 700, color: roasColor(r.roas) }} title={'Delivered ROAS ' + roasText(r.deliveredRoas)}>{roasText(r.roas)}</td>
+                      <td className="num">{r.cpa != null ? money(r.cpa) : '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          <p className="muted" style={{ fontSize: '.78rem', marginTop: 8 }}>
+            ROAS = revenue ÷ spend. <b style={{ color: '#059669' }}>≥2×</b> good · <b style={{ color: '#d97706' }}>1–2×</b> watch · <b style={{ color: '#dc2626' }}>&lt;1×</b> losing. “Delivered” counts only delivered COD orders. Spend is in the ad account’s currency and timezone, so day edges can differ slightly from Bangladesh-time orders.
+          </p>
+
+          {/* AI analyst — read-only */}
+          <div className="card" style={{ marginTop: 18 }}>
+            <h3 style={{ marginTop: 0, display: 'flex', alignItems: 'center', gap: 8 }}><Icon name="sparkles" size={16} /> Ask AI about these numbers</h3>
+            {!aiOn ? (
+              <p className="muted" style={{ marginTop: 0, fontSize: '.86rem' }}>AI is not configured on the server. Set an API key (ANTHROPIC_API_KEY or OPENAI_API_KEY) to enable the analyst. The report above works without it.</p>
+            ) : (
+              <>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <input
+                    style={{ flex: 1, minWidth: 220 }}
+                    placeholder="e.g. কোন ক্যাম্পেইন বন্ধ করা উচিত? / Which campaign is wasting money?"
+                    value={question}
+                    onChange={(e) => setQuestion(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === 'Enter' && question.trim() && !asking) ask(false); }}
+                  />
+                  <button className="btn-primary" disabled={asking || !question.trim()} onClick={() => ask(false)}>{asking ? 'Thinking…' : 'Ask'}</button>
+                  <button className="btn-ghost" disabled={asking} onClick={() => ask(true)}>Overview</button>
+                </div>
+                {answer && (
+                  <div style={{ marginTop: 14, whiteSpace: 'pre-wrap', lineHeight: 1.6, background: 'var(--surface-2, #f8fafc)', borderRadius: 8, padding: '12px 14px', fontSize: '.92rem' }}>{answer}</div>
+                )}
+                <p className="muted" style={{ fontSize: '.75rem', marginTop: 10, marginBottom: 0 }}>The analyst only reads these numbers and advises — it can’t create, edit, pause or spend on ads.</p>
+              </>
+            )}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
 
 // Per-tenant Meta Ads control: paste a token + ad account, then view campaigns
 // and pause/resume them. Account-scoped via the JWT (not funnel-scoped).
@@ -118,6 +266,8 @@ export default function MetaAds() {
           </div>
         )
       )}
+
+      {cfg.connected && <AdsReport />}
     </div>
   );
 }

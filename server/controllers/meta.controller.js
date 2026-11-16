@@ -3,10 +3,27 @@ import {
   getMetaConfig, saveMetaConfig, metaConnected,
   listCampaigns as svcListCampaigns, setCampaignStatus as svcSetStatus, MetaError,
 } from '../services/meta.service.js';
+import { buildAdsReport } from '../services/adsReport.service.js';
+import { generateAdsReportInsight, aiConfigured, AINotConfiguredError } from '../services/ai.service.js';
 
 function acct(req) {
   const id = req.accountId;
   return id && mongoose.isValidObjectId(id) ? new mongoose.Types.ObjectId(id) : null;
+}
+
+/** Optional funnel scope (?funnel=<id> or body.funnel) → productId ObjectId. */
+function productId(req) {
+  const f = req.query.funnel || req.body?.funnel;
+  return f && mongoose.isValidObjectId(f) ? new mongoose.Types.ObjectId(f) : null;
+}
+
+/** Map a service error to the right HTTP status (shared by the report handlers). */
+function sendServiceError(res, err, next) {
+  if (err instanceof MetaError) {
+    return res.status(/not connected/i.test(err.message) ? 400 : 502).json({ error: err.message });
+  }
+  if (err instanceof AINotConfiguredError) return res.status(503).json({ error: err.message });
+  return next(err);
 }
 
 const mask = (tok) => (tok ? '••••' + String(tok).slice(-4) : '');
@@ -59,4 +76,30 @@ export async function setCampaignStatus(req, res, next) {
   }
 }
 
-export default { getMetaSettings, updateMetaSettings, listCampaigns, setCampaignStatus };
+/** GET /api/admin/meta/report?range=&funnel= → read-only spend + ROAS report. */
+export async function getAdsReport(req, res, next) {
+  try {
+    const report = await buildAdsReport(acct(req), { range: req.query.range, productId: productId(req) });
+    res.json({ report });
+  } catch (err) {
+    sendServiceError(res, err, next);
+  }
+}
+
+/** POST /api/admin/meta/report/ask → { range, funnel, question } → AI insight. */
+export async function askAdsReport(req, res, next) {
+  try {
+    if (!aiConfigured()) return res.status(503).json({ error: 'AI is not configured on the server.' });
+    const report = await buildAdsReport(acct(req), { range: req.body?.range, productId: productId(req) });
+    const answer = await generateAdsReportInsight({
+      report,
+      question: req.body?.question,
+      language: req.body?.language,
+    });
+    res.json({ answer, report });
+  } catch (err) {
+    sendServiceError(res, err, next);
+  }
+}
+
+export default { getMetaSettings, updateMetaSettings, listCampaigns, setCampaignStatus, getAdsReport, askAdsReport };

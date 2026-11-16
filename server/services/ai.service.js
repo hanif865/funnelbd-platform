@@ -199,4 +199,43 @@ export async function generateLandingHtml({ productName = '', details = '', lang
   };
 }
 
-export default { aiConfigured, aiProvider, generateLandingContent, generateLandingHtml, AINotConfiguredError };
+// ── AI ad-report analyst (READ-ONLY) ────────────────────────
+// Given a computed ads/ROAS report (from adsReport.service), answer the seller's
+// questions or give an overview. This NEVER takes an action: it does not create,
+// edit, pause or spend on ads — it only reads the numbers it is handed. The
+// report is built server-side; the model only sees it as context.
+
+function adsAnalystSystemPrompt(language) {
+  const lang = language === 'en' ? 'English' : 'Bangla (বাংলা)';
+  return [
+    `You are a performance-marketing analyst for a Bangladeshi single-product cash-on-delivery (COD) e-commerce business running Meta (Facebook) ads.`,
+    `You are READ-ONLY. You analyse the numbers you are given and give clear, practical advice. You CANNOT and MUST NOT create, edit, pause, resume, or spend on any ad, change any budget, or claim to have done so. If asked to take such an action, explain that the seller must do it themselves from the Meta Ads screen — you can only advise.`,
+    `Reason about the data you are given only. Do not invent campaigns, numbers, or dates. If the data is empty or spend is zero, say so plainly.`,
+    `Key metrics: ROAS = revenue ÷ ad spend (a number like 2.5 means ৳2.5 back per ৳1 spent). "attributed" = only orders that carried a campaign id; "blended" = all order revenue ÷ total spend. "delivered" ROAS counts only delivered (realised COD) revenue and is the most honest profit signal for COD. CPA = spend ÷ orders. Amounts are in BDT (৳).`,
+    `For COD, remind the seller when useful that placed-order ROAS overstates profit because some orders cancel or return; the delivered figure is closer to reality.`,
+    `Write ALL of your answer in ${lang}. Be concise and specific: cite the actual campaign names and numbers. When giving recommendations, keep them to a short, prioritised list. Do not use markdown tables; short bullet points or plain sentences are fine.`,
+  ].join('\n');
+}
+
+/**
+ * Analyse a read-only ads report. Returns plain text (no JSON).
+ * @param {{ report: object, question?: string, language?: 'bn'|'en' }} args
+ * @returns {Promise<string>}
+ */
+export async function generateAdsReportInsight({ report, question = '', language = 'bn' } = {}) {
+  if (!aiConfigured()) throw new AINotConfiguredError();
+  if (!report || typeof report !== 'object') throw new Error('No report to analyse.');
+
+  const q = String(question || '').trim().slice(0, 600);
+  const user =
+    `Here is the current Meta ad performance + ROAS report as JSON. Analyse only this.\n\n` +
+    `<report>\n${JSON.stringify(report).slice(0, 14000)}\n</report>\n\n` +
+    (q
+      ? `The seller asks: "${q}"\nAnswer that question using the report.`
+      : `Give a short overview: overall spend and ROAS (mention both placed and delivered), which campaigns are winning and which are wasting money, and 2–4 prioritised, read-only recommendations the seller could act on.`);
+
+  const text = await callModel({ system: adsAnalystSystemPrompt(language), user, maxTokens: 1500 });
+  return String(text || '').trim();
+}
+
+export default { aiConfigured, aiProvider, generateLandingContent, generateLandingHtml, generateAdsReportInsight, AINotConfiguredError };
