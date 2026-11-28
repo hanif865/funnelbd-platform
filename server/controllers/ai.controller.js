@@ -33,10 +33,16 @@ export async function generateLandingHtml(req, res, next) {
   try {
     const { productName, details, language, currentHtml, currentCss, instruction } = req.body || {};
     const out = await aiGenerateLandingHtml({ productName, details, language, currentHtml, currentCss, instruction });
+    // `fields` = the same copy for the Landing page editor (name, benefits,
+    // content texts); the builder saves it alongside the HTML so both stay in sync.
+    const fields = out.fields
+      ? { ...out.fields, description: sanitizeBuilderHtml(out.fields.description || ''), content: { ...out.fields.content, ...(out.fields.content?.usageHtml ? { usageHtml: sanitizeBuilderHtml(out.fields.content.usageHtml) } : {}) } }
+      : null;
     res.json({
       ok: true,
       html: sanitizeBuilderHtml(out.html),
       css: sanitizeBuilderCss(out.css),
+      fields,
     });
   } catch (err) {
     handleAiError(err, res, next);

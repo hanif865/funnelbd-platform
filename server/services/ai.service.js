@@ -164,6 +164,19 @@ function extractJson(text) {
   return JSON.parse(cleaned.slice(start, end + 1));
 }
 
+/** Keep only the Landing-page-editor fields the funnel accepts. */
+function cleanEditorFields(data, fallbackName = '') {
+  const content = {};
+  for (const k of CONTENT_KEYS) {
+    if (typeof data?.content?.[k] === 'string' && data.content[k].trim()) content[k] = data.content[k].slice(0, 4000);
+  }
+  return {
+    name: String(data?.name || fallbackName || '').slice(0, 200),
+    description: typeof data?.description === 'string' ? data.description.slice(0, 8000) : '',
+    content,
+  };
+}
+
 /**
  * @param {{productName:string, notes?:string, language?:'bn'|'en'}} input
  * @returns {Promise<{name:string, description:string, content:object, offers:any[]}>}
@@ -214,7 +227,7 @@ function builderSystemPrompt(language) {
     `You are a landing-page builder for a Bangladeshi single-product cash-on-delivery (COD) e-commerce funnel.`,
     `You output the BODY of a high-converting, mobile-first landing page as HTML + CSS that plugs into an existing system.`,
     ``,
-    `Return ONLY a single JSON object (no markdown, no commentary) with exactly two string keys:`,
+    `Return ONLY a single JSON object (no markdown, no commentary) with keys "html", "css" and "fields":`,
     `- "html": the page body markup (NO <html>, <head>, <body>, <script>, <style>, <iframe> tags).`,
     `- "css": plain CSS rules for the classes you used (NO <style> tag). Include @media rules for mobile.`,
     ``,
@@ -227,6 +240,12 @@ function builderSystemPrompt(language) {
     `6. NO external resources: no CDNs, Google Fonts, <link>, remote images, background-image URLs, or <script>. Use only text, emoji, CSS shapes/gradients, and the two dynamic blocks. The system font + stylesheet are already loaded.`,
     ``,
     `Write ALL customer-facing text in ${lang}. Punchy, benefit-led, trustworthy. No fake medical or health claims.`,
+    ``,
+    `ALSO return a third key "fields" — the same copy as structured data for the page editor and the live order form:`,
+    `- "fields.name": the main product headline used on the page.`,
+    `- "fields.description": the benefits as an HTML <ul><li>…</li></ul> list.`,
+    `- "fields.content": object with these string keys: ${CONTENT_KEYS.join(', ')}. "usageHtml" is an HTML <ul> list; the rest are short plain strings. "buttonText", "checkoutTitle", "checkoutSubtitle" and "offersTitle" appear inside the injected order form, so make them match the page.`,
+    `When editing, return "fields" updated to match the edited page.`,
   ].join('\n');
 }
 
@@ -234,7 +253,7 @@ function builderSystemPrompt(language) {
  * Generate or iteratively edit a full landing-page body.
  * - generate: pass { productName, details }.
  * - edit: pass { currentHtml, currentCss, instruction } (productName optional).
- * @returns {Promise<{ html: string, css: string }>}
+ * @returns {Promise<{ html: string, css: string, fields: object|null }>}
  */
 export async function generateLandingHtml({ productName = '', details = '', language = 'bn', currentHtml = '', currentCss = '', instruction = '' } = {}) {
   if (!aiConfigured()) throw new AINotConfiguredError();
@@ -254,6 +273,7 @@ export async function generateLandingHtml({ productName = '', details = '', lang
   return {
     html: typeof data?.html === 'string' ? data.html : '',
     css: typeof data?.css === 'string' ? data.css : '',
+    fields: data?.fields && typeof data.fields === 'object' ? cleanEditorFields(data.fields, name) : null,
   };
 }
 

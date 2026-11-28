@@ -30,6 +30,9 @@ export default function Builder() {
   const [instruction, setInstruction] = useState('');
   const [html, setHtml] = useState('');
   const [css, setCss] = useState('');
+  // Copy from the last AI run, written to the Landing page editor on save.
+  const [fields, setFields] = useState(null);
+  const [syncEditor, setSyncEditor] = useState(true);
   const [enabled, setEnabled] = useState(false);
   const [srcDoc, setSrcDoc] = useState('');
   const [log, setLog] = useState([]);
@@ -77,6 +80,8 @@ export default function Builder() {
     try {
       const r = await fapi('/ai/landing-html', { method: 'POST', body: { productName: name, details, language: 'bn' } });
       setHtml(r.html); setCss(r.css); codeDirty.current = false;
+      if (r.fields) setFields(r.fields);
+      if (r.fields) setFields(r.fields);
       setLog((l) => [{ t: 'AI', text: 'নতুন ডিজাইন তৈরি হয়েছে' }, ...l]);
       await refreshPreview(r.html, r.css);
     } catch (e) {
@@ -105,8 +110,16 @@ export default function Builder() {
   async function save() {
     setBusy('save'); setErr(''); setMsg('');
     try {
-      await fapi('/product', { method: 'PUT', body: { builder: { enabled, html, css } } });
-      setMsg(enabled ? 'Saved — the AI design is live on the page.' : 'Saved as draft (turn on “Live on page” to publish).');
+      const sync = syncEditor && fields;
+      const body = { builder: { enabled, html, css } };
+      if (sync) {
+        if (fields.name) body.name = fields.name;
+        if (fields.description) body.description = fields.description;
+        if (fields.content && Object.keys(fields.content).length) body.content = fields.content;
+      }
+      await fapi('/product', { method: 'PUT', body });
+      if (sync) setFields(null); // applied — don't re-apply on the next save
+      setMsg((enabled ? 'Saved — the AI design is live on the page.' : 'Saved as draft (turn on “Live on page” to publish).') + (sync ? ' Landing page editor texts updated too.' : ''));
     } catch (e) {
       setErr(e.message);
     } finally {
@@ -135,6 +148,12 @@ export default function Builder() {
             <span>Live on page</span>
           </label>
           <a className="btn-ghost sm" href={current?.slug ? `/funnel-step/${current.slug}/` : '/funnel-step/checkout/'} target="_blank" rel="noreferrer">Live page <Icon name="external" size={14} /></a>
+          {fields && (
+            <label className="builder-live-toggle" title="Also write the AI's headline, benefits and texts (incl. order-form button/titles) into the Landing page & funnel editor">
+              <input type="checkbox" checked={syncEditor} onChange={(e) => setSyncEditor(e.target.checked)} />
+              <span>Update page editor texts</span>
+            </label>
+          )}
           <button className="btn-primary" onClick={save} disabled={anyBusy || !loaded || !html}>{busy === 'save' ? 'Saving…' : 'Save'}</button>
         </div>
       </div>
