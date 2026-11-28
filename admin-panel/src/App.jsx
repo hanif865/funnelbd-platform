@@ -7,6 +7,7 @@ import Funnels from './pages/Funnels.jsx';
 import Domains from './pages/Domains.jsx';
 import MetaAds from './pages/MetaAds.jsx';
 import Accounts from './pages/Accounts.jsx';
+import PlatformAI from './pages/PlatformAI.jsx';
 import Orders from './pages/Orders.jsx';
 import OrderDetail from './pages/OrderDetail.jsx';
 import Tracking from './pages/Tracking.jsx';
@@ -44,6 +45,7 @@ export default function App() {
         <Route path="/" element={<Navigate to="/orders" replace />} />
         <Route path="/dashboard" element={<Dashboard />} />
         <Route path="/accounts" element={<Accounts />} />
+        <Route path="/platform-ai" element={<PlatformAI />} />
         <Route path="/funnels" element={<Funnels />} />
         <Route path="/domains" element={<Domains />} />
         <Route path="/orders" element={<Orders />} />

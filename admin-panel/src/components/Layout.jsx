@@ -85,7 +85,7 @@ export default function Layout() {
   }
 
   const nav = isSuperadmin
-    ? [{ section: 'Platform', items: [{ to: '/accounts', label: 'Accounts', icon: 'users' }] }, ...NAV]
+    ? [{ section: 'Platform', items: [{ to: '/accounts', label: 'Accounts', icon: 'users' }, { to: '/platform-ai', label: 'AI settings', icon: 'sparkles' }] }, ...NAV]
     : NAV;
 
   return (

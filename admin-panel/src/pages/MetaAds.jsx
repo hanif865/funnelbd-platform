@@ -125,7 +125,7 @@ function AdsReport() {
           <div className="card" style={{ marginTop: 18 }}>
             <h3 style={{ marginTop: 0, display: 'flex', alignItems: 'center', gap: 8 }}><Icon name="sparkles" size={16} /> Ask AI about these numbers</h3>
             {!aiOn ? (
-              <p className="muted" style={{ marginTop: 0, fontSize: '.86rem' }}>AI is not configured on the server. Set an API key (ANTHROPIC_API_KEY or OPENAI_API_KEY) to enable the analyst. The report above works without it.</p>
+              <p className="muted" style={{ marginTop: 0, fontSize: '.86rem' }}>AI is not configured yet — the platform super-admin can add an API key under Platform → AI settings. The report above works without it.</p>
             ) : (
               <>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>

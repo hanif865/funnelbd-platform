@@ -1,5 +1,70 @@
 import { Account, Admin, Domain, Product, Order, IncompleteOrder, ACCOUNT_STATUSES } from '../models/index.js';
 import { invalidateDomainCache } from '../services/domain.service.js';
+import { aiSettings, aiConfigured, loadAiSettings, saveAiSettings, testAi } from '../services/ai.service.js';
+
+function maskKey(k) {
+  if (!k) return '';
+  return String(k).length <= 8 ? '••••' : String(k).slice(0, 7) + '••••' + String(k).slice(-4);
+}
+
+function aiView() {
+  const s = aiSettings();
+  const key = (k) => ({ set: !!k.value, masked: maskKey(k.value), source: k.source });
+  return {
+    provider: s.provider,
+    configured: aiConfigured(),
+    anthropic: { key: key(s.anthropicKey), model: s.anthropicModel },
+    openai: { key: key(s.openaiKey), model: s.openaiModel },
+  };
+}
+
+/** GET /api/admin/superadmin/ai → platform AI settings (keys masked). */
+export async function getPlatformAi(req, res, next) {
+  try {
+    await loadAiSettings();
+    res.json(aiView());
+  } catch (err) {
+    next(err);
+  }
+}
+
+/**
+ * PUT /api/admin/superadmin/ai → save provider / models / keys.
+ * A key field left empty keeps the saved key; `clearAnthropicKey` /
+ * `clearOpenaiKey` remove it.
+ */
+export async function updatePlatformAi(req, res, next) {
+  try {
+    const b = req.body || {};
+    const cur = await loadAiSettings();
+    const clean = (v, max = 400) => String(v ?? '').trim().slice(0, max);
+    const model = (v, fallback) => (/^[A-Za-z0-9._:-]{1,80}$/.test(clean(v)) ? clean(v) : fallback);
+    const next_ = {
+      provider: b.provider === 'openai' ? 'openai' : 'anthropic',
+      anthropicModel: b.anthropicModel !== undefined ? model(b.anthropicModel, '') : cur.anthropicModel || '',
+      openaiModel: b.openaiModel !== undefined ? model(b.openaiModel, '') : cur.openaiModel || '',
+      anthropicKey: b.clearAnthropicKey ? '' : clean(b.anthropicKey) || cur.anthropicKey || '',
+      openaiKey: b.clearOpenaiKey ? '' : clean(b.openaiKey) || cur.openaiKey || '',
+    };
+    for (const k of ['anthropicKey', 'openaiKey']) {
+      if (next_[k] && /\s/.test(next_[k])) return res.status(400).json({ error: 'API keys cannot contain spaces.' });
+    }
+    await saveAiSettings(next_);
+    res.json({ ok: true, ...aiView() });
+  } catch (err) {
+    next(err);
+  }
+}
+
+/** POST /api/admin/superadmin/ai/test → one tiny request with the saved key. */
+export async function testPlatformAi(req, res, next) {
+  try {
+    await loadAiSettings();
+    res.json(await testAi());
+  } catch (err) {
+    next(err);
+  }
+}
 
 /** GET /api/admin/superadmin/accounts → every tenant with headline stats. */
 export async function listAccounts(req, res, next) {

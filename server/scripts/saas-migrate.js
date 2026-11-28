@@ -57,7 +57,9 @@ export async function migrate({ apply = false, superadminEmail = '', host, log =
   // 2. Stamp accountId everywhere it's still null.
   for (const [name, Model] of TENANT_MODELS) {
     // Platform superadmins stay outside every account (accountId null).
-    const filter = Model === Admin ? { accountId: null, role: { $ne: 'superadmin' } } : { accountId: null };
+    const filter = Model === Admin ? { accountId: null, role: { $ne: 'superadmin' } }
+      : Model === Setting ? { accountId: null, key: { $not: /^platform:/ } }
+      : { accountId: null };
     const r = await Model.updateMany(filter, { $set: { accountId: account._id } });
     summary.stamped[name] = r.modifiedCount;
   }

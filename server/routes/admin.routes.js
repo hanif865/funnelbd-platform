@@ -81,6 +81,9 @@ import {
   listAccounts,
   getAccount,
   setAccountStatus,
+  getPlatformAi,
+  updatePlatformAi,
+  testPlatformAi,
 } from '../controllers/superadmin.controller.js';
 import { handleUpload, handleAudioUpload } from '../controllers/upload.controller.js';
 import { signup, checkSubdomain } from '../controllers/signup.controller.js';
@@ -160,6 +163,9 @@ router.delete('/funnels/:id', requireAdmin, requireRole('admin'), deleteFunnel);
 router.get('/superadmin/accounts', requireAdmin, requireRole('superadmin'), listAccounts);
 router.get('/superadmin/accounts/:id', requireAdmin, requireRole('superadmin'), getAccount);
 router.patch('/superadmin/accounts/:id/status', requireAdmin, requireRole('superadmin'), setAccountStatus);
+router.get('/superadmin/ai', requireAdmin, requireRole('superadmin'), getPlatformAi);
+router.put('/superadmin/ai', requireAdmin, requireRole('superadmin'), updatePlatformAi);
+router.post('/superadmin/ai/test', requireAdmin, requireRole('superadmin'), rateLimit({ windowMs: 60 * 1000, max: 5, message: 'Too many tests — wait a moment.' }), testPlatformAi);
 
 // ── AI copy generation (admin-only) ──────────────────
 router.get('/ai/status', requireAdmin, aiStatus);

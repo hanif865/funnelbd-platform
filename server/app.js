@@ -18,6 +18,7 @@ import crmRoutes from './routes/crm.routes.js';
 import { startFollowUpSweep } from './services/followup.service.js';
 import { reportError, watchDbConnection } from './services/systemErrors.js';
 import { acmeChallengeHandler, startTlsSweep } from './services/tls.service.js';
+import { startAiSettingsRefresh } from './services/ai.service.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -148,6 +149,7 @@ export async function start() {
   // Periodic abandoned-checkout follow-up (no-op unless SMS + follow-up enabled).
   startFollowUpSweep();
   startTlsSweep();
+  startAiSettingsRefresh();
 }
 
 // Auto-start when run directly (`node server/app.js`). Process managers like

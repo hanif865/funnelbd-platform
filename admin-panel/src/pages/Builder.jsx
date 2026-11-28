@@ -142,7 +142,7 @@ export default function Builder() {
       {!aiConfigured && (
         <div style={{ margin: '0 0 10px' }}>
           <Notice type="warn">
-            AI is not configured on the server (set {provider === 'openai' ? 'OPENAI_API_KEY' : 'ANTHROPIC_API_KEY'}).
+            AI is not configured yet — the platform super-admin can add an API key under Platform → AI settings.
             You can still paste/edit HTML manually below.
           </Notice>
         </div>

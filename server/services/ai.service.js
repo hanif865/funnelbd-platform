@@ -1,5 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk';
 import OpenAI from 'openai';
+import { Setting } from '../models/index.js';
 
 /**
  * AI generation for the landing-page builder (copy + full HTML). Provider-
@@ -12,29 +13,86 @@ import OpenAI from 'openai';
  *   ANTHROPIC_API_KEY=...   ANTHROPIC_MODEL=claude-opus-5-5 (default)
  *   OPENAI_API_KEY=...      OPENAI_MODEL=gpt-4o (default)
  */
+// Platform-wide AI settings saved by the super-admin (Setting, accountId
+// null, key 'platform:ai'). Values set there win over the env vars. Kept in
+// memory so the sync helpers below stay sync; refreshed on save + every minute.
+export const PLATFORM_AI_KEY = 'platform:ai';
+let dbCfg = {};
+
+export async function loadAiSettings() {
+  try {
+    const row = await Setting.findOne({ accountId: null, key: PLATFORM_AI_KEY }).lean();
+    dbCfg = row?.value && typeof row.value === 'object' ? row.value : {};
+  } catch { /* DB down — keep last known */ }
+  return dbCfg;
+}
+
+export async function saveAiSettings(value) {
+  await Setting.updateOne({ accountId: null, key: PLATFORM_AI_KEY }, { $set: { value } }, { upsert: true });
+  dbCfg = value;
+}
+
+export function startAiSettingsRefresh() {
+  loadAiSettings();
+  setInterval(loadAiSettings, 60 * 1000).unref?.();
+}
+
+/** Effective settings (DB first, then env) + where each key came from. */
+export function aiSettings() {
+  const pick = (dbVal, envVal) => (dbVal ? { value: dbVal, source: 'panel' } : envVal ? { value: envVal, source: 'env' } : { value: '', source: '' });
+  return {
+    provider: String(dbCfg.provider || process.env.AI_PROVIDER || 'anthropic').toLowerCase() === 'openai' ? 'openai' : 'anthropic',
+    anthropicKey: pick(dbCfg.anthropicKey, process.env.ANTHROPIC_API_KEY),
+    anthropicModel: dbCfg.anthropicModel || process.env.ANTHROPIC_MODEL || 'claude-opus-5-5',
+    openaiKey: pick(dbCfg.openaiKey, process.env.OPENAI_API_KEY),
+    openaiModel: dbCfg.openaiModel || process.env.OPENAI_MODEL || 'gpt-4o',
+  };
+}
+
 function provider() {
-  return String(process.env.AI_PROVIDER || 'anthropic').toLowerCase() === 'openai' ? 'openai' : 'anthropic';
+  return aiSettings().provider;
 }
 export function aiProvider() {
   return provider();
 }
 
-const anthropicModel = () => process.env.ANTHROPIC_MODEL || 'claude-opus-5-5';
-const openaiModel = () => process.env.OPENAI_MODEL || 'gpt-4o';
+const anthropicModel = () => aiSettings().anthropicModel;
+const openaiModel = () => aiSettings().openaiModel;
 
 export function aiConfigured() {
-  return provider() === 'openai' ? !!process.env.OPENAI_API_KEY : !!process.env.ANTHROPIC_API_KEY;
+  const s = aiSettings();
+  return s.provider === 'openai' ? !!s.openaiKey.value : !!s.anthropicKey.value;
 }
 
+// Clients are rebuilt whenever the key changes.
 let _anthropic = null;
 let _openai = null;
 function anthropicClient() {
-  if (!_anthropic) _anthropic = new Anthropic(); // reads ANTHROPIC_API_KEY
+  const key = aiSettings().anthropicKey.value;
+  if (!_anthropic || _anthropic._fbdKey !== key) {
+    _anthropic = new Anthropic({ apiKey: key });
+    _anthropic._fbdKey = key;
+  }
   return _anthropic;
 }
 function openaiClient() {
-  if (!_openai) _openai = new OpenAI(); // reads OPENAI_API_KEY
+  const key = aiSettings().openaiKey.value;
+  if (!_openai || _openai._fbdKey !== key) {
+    _openai = new OpenAI({ apiKey: key });
+    _openai._fbdKey = key;
+  }
   return _openai;
+}
+
+/** Tiny round-trip to check the key + model work. Returns { ok, error? }. */
+export async function testAi() {
+  if (!aiConfigured()) return { ok: false, error: 'No API key set for the selected provider.' };
+  try {
+    const text = await callModel({ system: 'Reply with the single word OK.', user: 'ping', maxTokens: 10 });
+    return { ok: true, provider: provider(), reply: String(text).slice(0, 40) };
+  } catch (err) {
+    return { ok: false, provider: provider(), error: String(err?.message || err).slice(0, 300) };
+  }
 }
 
 /**
@@ -68,7 +126,7 @@ async function callModel({ system, user, maxTokens = 4000 }) {
 
 export class AINotConfiguredError extends Error {
   constructor() {
-    super('AI is not configured. Set ANTHROPIC_API_KEY on the server to enable it.');
+    super('AI is not configured. The platform super-admin can add an API key under Platform → AI settings.');
     this.name = 'AINotConfiguredError';
   }
 }
