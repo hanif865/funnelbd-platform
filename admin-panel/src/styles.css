@@ -541,3 +541,52 @@ textarea { resize: vertical; }
   .kpi-value { font-size: 1.25rem; }
   .dash-range { flex-wrap: wrap; }
 }
+
+/* ── Visitor journey (section analytics) ──────────── */
+.sec-toggle button { padding: 6px 12px; font-size: .8rem; font-weight: 600; }
+.sec-toggle button.is-active { background: var(--brand); }
+.sec-insights { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+.sec-insight { display: flex; align-items: center; gap: 10px; padding: 12px; border-radius: 12px; border: 1px solid var(--line); min-width: 0; }
+.sec-insight.hot { background: linear-gradient(135deg, #fff1f2, #fff); border-color: #fecdd3; }
+.sec-insight.warm { background: linear-gradient(135deg, #f5f3ff, #fff); border-color: #ddd6fe; }
+.sec-insight.cool { background: linear-gradient(135deg, #ecfeff, #fff); border-color: #a5f3fc; }
+.sec-insight-icon { font-size: 1.4rem; line-height: 1; }
+.sec-insight-label { font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; color: var(--muted); }
+.sec-insight-value { font-size: .9rem; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sec-insight-value b { font-weight: 800; }
+.sec-tip { background: #fffbeb; border: 1px solid #fde68a; color: #78350f; border-radius: 10px; padding: 10px 12px; font-size: .85rem; margin-bottom: 14px; }
+.journey { list-style: none; margin: 0; padding: 0 0 0 4px; position: relative; }
+.journey::before { content: ''; position: absolute; left: 22px; top: 18px; bottom: 18px; width: 2px; background: linear-gradient(180deg, #93c5fd, #c4b5fd, #fca5a5); border-radius: 2px; }
+.journey-step { position: relative; display: grid; grid-template-columns: 40px 1fr 170px; gap: 12px; align-items: center; padding: 10px 12px 10px 0; border-radius: 12px; margin-bottom: 6px;
+  opacity: 0; transform: translateY(6px); transition: opacity .45s ease, transform .45s ease, background .2s; }
+.journey.is-shown .journey-step { opacity: 1; transform: none; }
+.journey-step:hover { box-shadow: 0 0 0 1px var(--line) inset; }
+.journey-dot { position: relative; z-index: 1; width: 38px; height: 38px; border-radius: 50%; background: #fff; border: 2px solid; display: inline-flex; align-items: center; justify-content: center; font-size: 1.05rem; box-shadow: 0 2px 6px rgba(15, 23, 42, .08); }
+.journey-main { min-width: 0; }
+.journey-top { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: .92rem; color: var(--ink); }
+.journey-flag { font-size: .68rem; font-weight: 700; padding: 2px 7px; border-radius: 999px; background: #fee2e2; color: #b91c1c; }
+.journey-flag.cool { background: #ede9fe; color: #6d28d9; }
+.journey-bars { display: flex; flex-direction: column; gap: 4px; margin: 7px 0 5px; }
+.journey-bar { height: 8px; background: var(--line-soft); border-radius: 999px; overflow: hidden; }
+.journey-bar.thin { height: 5px; }
+.journey-bar-fill { display: block; height: 100%; width: 0; border-radius: 999px; transition: width .9s cubic-bezier(.2, .8, .2, 1); }
+.journey-bar-fill.reach { background: linear-gradient(90deg, #3b82f6, #06b6d4); }
+.journey:not(.is-shown) .journey-bar-fill { width: 0 !important; }
+.journey-meta { display: flex; gap: 14px; flex-wrap: wrap; font-size: .76rem; color: var(--muted); }
+.journey-exit { text-align: right; }
+.journey-exit-num { font-size: 1.15rem; font-weight: 800; }
+.journey-exit-label { font-size: .72rem; opacity: .85; }
+.journey-exit-bar { height: 5px; background: var(--line-soft); border-radius: 999px; overflow: hidden; margin-top: 5px; }
+.journey-exit-bar > span { display: block; height: 100%; border-radius: 999px; transition: width .9s ease; }
+.journey:not(.is-shown) .journey-exit-bar > span { width: 0 !important; }
+.journey-legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: .76rem; color: var(--muted); margin-top: 8px; }
+.journey-legend i { display: inline-block; width: 14px; height: 6px; border-radius: 999px; margin-right: 6px; vertical-align: 1px; }
+@media (max-width: 760px) {
+  .sec-insights { grid-template-columns: 1fr; }
+  .journey-step { grid-template-columns: 40px 1fr; }
+  .journey-exit { grid-column: 2; text-align: left; }
+  .journey-exit-bar { max-width: 160px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .journey-step, .journey-bar-fill, .journey-exit-bar > span { transition: none; }
+}

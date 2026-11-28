@@ -276,40 +276,167 @@ function FunnelSteps({ steps }) {
   );
 }
 
+// Page order of the landing sections (classic layout) + a face for each.
+const SECTION_META = {
+  top_banner: { icon: '🏷️', order: 1 },
+  hero_showcase: { icon: '🖼️', order: 2 },
+  checkout: { icon: '🛒', order: 3 },
+  size_chart: { icon: '📏', order: 4 },
+  product_video: { icon: '🎬', order: 5 },
+  benefits: { icon: '✨', order: 6 },
+  usage: { icon: '📘', order: 7 },
+  info_bar: { icon: 'ℹ️', order: 8 },
+  reviews: { icon: '⭐', order: 9 },
+  footer: { icon: '📞', order: 10 },
+};
+
+/** Exit share → colour from calm green to hot red. */
+function heat(share) {
+  if (share >= 40) return { fg: '#dc2626', bg: 'rgba(239,68,68,.10)', bar: 'linear-gradient(90deg,#f97316,#ef4444)' };
+  if (share >= 20) return { fg: '#ea580c', bg: 'rgba(249,115,22,.09)', bar: 'linear-gradient(90deg,#facc15,#f97316)' };
+  if (share > 0) return { fg: '#ca8a04', bg: 'rgba(250,204,21,.08)', bar: 'linear-gradient(90deg,#a3e635,#facc15)' };
+  return { fg: '#059669', bg: 'transparent', bar: 'linear-gradient(90deg,#34d399,#10b981)' };
+}
+
+function sectionTip(key) {
+  if (key === 'checkout') return 'Try fewer form fields, a clearer price/offer, or trust badges (COD, free returns) right above the button.';
+  if (key === 'hero_showcase') return 'The first images decide fast — lead with your best photo and a short, bold promise.';
+  if (key === 'top_banner') return 'Visitors leave before scrolling — make the banner and first screen load fast and match the ad.';
+  if (key === 'size_chart') return 'Size confusion — make the chart easier to read or add a “not sure? call us” line.';
+  if (key === 'reviews') return 'Add more real photo reviews to build trust.';
+  return 'Tighten this section or move the order button closer to it.';
+}
+
 function Sections({ sections }) {
-  const rows = sections.filter((s) => s.views || s.exits || s.dwellSeconds);
-  const totalExits = rows.reduce((a, s) => a + (s.exits || 0), 0);
-  const maxExits = Math.max(0, ...rows.map((s) => s.exits || 0));
-  const maxDwell = Math.max(1, ...rows.map((s) => s.dwellSeconds || 0));
+  const [view, setView] = useState('journey');
+  const [shown, setShown] = useState(false);
+  useEffect(() => { const id = requestAnimationFrame(() => setShown(true)); return () => cancelAnimationFrame(id); }, []);
+
+  const rows = sections
+    .filter((s) => s.views || s.exits || s.dwellSeconds)
+    .map((s) => ({ ...s, ...(SECTION_META[s.key] || { icon: '▫️', order: 99 }) }));
   if (!rows.length) return null;
+
+  const totalExits = rows.reduce((a, s) => a + (s.exits || 0), 0);
+  const maxViews = Math.max(1, ...rows.map((s) => s.views || 0));
+  const maxDwell = Math.max(1, ...rows.map((s) => s.dwellSeconds || 0));
+  const ordered = [...rows].sort((a, b) => a.order - b.order);
+  const topExit = [...rows].sort((a, b) => b.exits - a.exits)[0];
+  const topTime = [...rows].sort((a, b) => b.dwellSeconds - a.dwellSeconds)[0];
+  const topExitShare = totalExits ? Math.round((topExit.exits / totalExits) * 100) : 0;
+  const totalViews = rows.reduce((a, s) => a + (s.views || 0), 0);
+  const avgPerView = totalViews ? rows.reduce((a, s) => a + s.dwellSeconds, 0) / totalViews : 0;
+
   return (
-    <div className="card">
+    <div className="card sec-card">
       <div className="card-head">
         <div>
-          <h3>Landing page sections</h3>
-          <p className="page-sub">Time visitors spend in each section, and where they leave.</p>
+          <h3>Visitor journey</h3>
+          <p className="page-sub">How far visitors scroll, where they spend time, and where they leave.</p>
         </div>
-        {totalExits > 0 && <Pill color="#dc2626">{num(totalExits)} exits</Pill>}
+        <div className="seg sec-toggle">
+          <button className={view === 'journey' ? 'is-active' : ''} onClick={() => setView('journey')}>Journey</button>
+          <button className={view === 'table' ? 'is-active' : ''} onClick={() => setView('table')}>Table</button>
+        </div>
       </div>
-      <div className="table-wrap">
-        <table className="table">
-          <thead><tr><th>Section</th><th>Time spent</th><th className="num">Views</th><th className="num">Exits</th><th>Share of exits</th></tr></thead>
-          <tbody>
-            {rows.map((sec) => {
-              const exitPct = totalExits ? Math.round((sec.exits / totalExits) * 100) : 0;
-              return (
-                <tr key={sec.key}>
-                  <td className="cell-strong">{sec.label} {maxExits > 0 && sec.exits === maxExits && <Pill color="#dc2626" small>Top exit</Pill>}</td>
-                  <td><div className="meter-cell"><span style={{ minWidth: 62 }}>{formatDwell(sec.dwellSeconds)}</span><span className="meter"><span style={{ width: `${Math.round((sec.dwellSeconds / maxDwell) * 100)}%`, background: '#3b82f6' }} /></span></div></td>
-                  <td className="num">{num(sec.views)}</td>
-                  <td className="num" style={{ color: sec.exits ? '#dc2626' : undefined, fontWeight: 600 }}>{num(sec.exits)}</td>
-                  <td><div className="meter-cell"><span style={{ minWidth: 34 }}>{exitPct}%</span><span className="meter"><span style={{ width: `${exitPct}%`, background: exitPct > 30 ? '#ef4444' : '#f59e0b' }} /></span></div></td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+
+      <div className="sec-insights">
+        <div className="sec-insight hot">
+          <span className="sec-insight-icon">🚪</span>
+          <div>
+            <div className="sec-insight-label">Biggest drop-off</div>
+            <div className="sec-insight-value">{topExit.exits ? <>{topExit.label} <b>{topExitShare}%</b></> : 'No exits yet'}</div>
+          </div>
+        </div>
+        <div className="sec-insight warm">
+          <span className="sec-insight-icon">⏱️</span>
+          <div>
+            <div className="sec-insight-label">Most attention</div>
+            <div className="sec-insight-value">{topTime.label} <b>{formatDwell(topTime.dwellSeconds)}</b></div>
+          </div>
+        </div>
+        <div className="sec-insight cool">
+          <span className="sec-insight-icon">👀</span>
+          <div>
+            <div className="sec-insight-label">Avg. time per section view</div>
+            <div className="sec-insight-value"><b>{formatDwell(avgPerView)}</b> · {num(totalExits)} exits</div>
+          </div>
+        </div>
       </div>
+
+      {topExit.exits > 0 && topExitShare >= 25 && (
+        <div className="sec-tip">
+          <b>💡 Tip:</b> {topExitShare}% of people who leave do it at <b>{topExit.label}</b>. {sectionTip(topExit.key)}
+        </div>
+      )}
+
+      {view === 'journey' ? (
+        <ol className={'journey' + (shown ? ' is-shown' : '')}>
+          {ordered.map((s, i) => {
+            const share = totalExits ? Math.round((s.exits / totalExits) * 100) : 0;
+            const h = heat(share);
+            const reach = Math.round((s.views / maxViews) * 100);
+            const avg = s.views ? s.dwellSeconds / s.views : 0;
+            return (
+              <li key={s.key} className="journey-step" style={{ background: h.bg, transitionDelay: `${i * 60}ms` }}>
+                <span className="journey-dot" style={{ borderColor: h.fg }}>{s.icon}</span>
+                <div className="journey-main">
+                  <div className="journey-top">
+                    <b>{s.label}</b>
+                    {s === topExit && s.exits > 0 && <span className="journey-flag">Top exit</span>}
+                    {s === topTime && <span className="journey-flag cool">Most time</span>}
+                  </div>
+                  <div className="journey-bars">
+                    <div className="journey-bar" title={`${num(s.views)} views (${reach}% of the most-viewed section)`}>
+                      <span className="journey-bar-fill reach" style={{ width: `${Math.max(2, reach)}%`, transitionDelay: `${i * 60}ms` }} />
+                    </div>
+                    <div className="journey-bar thin" title={`${formatDwell(s.dwellSeconds)} total time`}>
+                      <span className="journey-bar-fill" style={{ width: `${Math.max(1, (s.dwellSeconds / maxDwell) * 100)}%`, background: '#8b5cf6', transitionDelay: `${i * 60 + 120}ms` }} />
+                    </div>
+                  </div>
+                  <div className="journey-meta">
+                    <span>👀 {num(s.views)} views</span>
+                    <span>⏱️ {formatDwell(s.dwellSeconds)} total · {formatDwell(avg)} avg</span>
+                  </div>
+                </div>
+                <div className="journey-exit" style={{ color: h.fg }}>
+                  <div className="journey-exit-num">{s.exits ? `↘ ${num(s.exits)}` : '✓ 0'}</div>
+                  <div className="journey-exit-label">{s.exits ? `left here · ${share}%` : 'no one left'}</div>
+                  <div className="journey-exit-bar"><span style={{ width: `${share}%`, background: h.bar }} /></div>
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+      ) : (
+        <div className="table-wrap">
+          <table className="table">
+            <thead><tr><th>Section</th><th>Time spent</th><th className="num">Views</th><th className="num">Exits</th><th>Share of exits</th></tr></thead>
+            <tbody>
+              {[...rows].sort((a, b) => b.dwellSeconds - a.dwellSeconds).map((sec) => {
+                const exitPct = totalExits ? Math.round((sec.exits / totalExits) * 100) : 0;
+                return (
+                  <tr key={sec.key}>
+                    <td className="cell-strong">{sec.icon} {sec.label}</td>
+                    <td><div className="meter-cell"><span style={{ minWidth: 62 }}>{formatDwell(sec.dwellSeconds)}</span><span className="meter"><span style={{ width: `${Math.round((sec.dwellSeconds / maxDwell) * 100)}%`, background: '#8b5cf6' }} /></span></div></td>
+                    <td className="num">{num(sec.views)}</td>
+                    <td className="num" style={{ color: sec.exits ? '#dc2626' : undefined, fontWeight: 600 }}>{num(sec.exits)}</td>
+                    <td><div className="meter-cell"><span style={{ minWidth: 34 }}>{exitPct}%</span><span className="meter"><span style={{ width: `${exitPct}%`, background: heat(exitPct).bar }} /></span></div></td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {view === 'journey' && (
+        <div className="journey-legend">
+          <span><i style={{ background: 'linear-gradient(90deg,#3b82f6,#06b6d4)' }} />Reach (views)</span>
+          <span><i style={{ background: '#8b5cf6' }} />Time spent</span>
+          <span><i style={{ background: 'linear-gradient(90deg,#f97316,#ef4444)' }} />Exits</span>
+          <span className="muted">Sections in page order (top → bottom)</span>
+        </div>
+      )}
     </div>
   );
 }
