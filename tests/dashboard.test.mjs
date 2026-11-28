@@ -61,6 +61,22 @@ export default {
     ok(r.body.cards.today.orders === 1 && r.body.cards.today.revenue === 500 + zCharge, 'f2 orders + revenue');
     ok(r.body.todayDetail.visitors === 1 && r.body.todayDetail.whatsapp === 1, 'f2 scoped stats');
 
+    // Date-range report
+    r = await call(dash.getDashboard, { query: { range: 'today' } });
+    let rep = r.body.report;
+    ok(rep.key === 'today' && rep.kpis.orders === 3 && rep.kpis.visitors === 2 && rep.granularity === 'hour', 'report today: orders/visitors, hourly chart');
+    ok(rep.series.length === 24 && rep.series.reduce((s, x) => s + x.orders, 0) === 3, 'hourly series covers the day');
+    ok(rep.status.new === 3 && rep.offers.length >= 1 && rep.sources.length >= 1, 'status / packages / sources in range');
+    ok(rep.changes.orders === null, 'no previous-period orders → change is null (new)');
+    r = await call(dash.getDashboard, { query: { range: 'yesterday' } });
+    ok(r.body.report.kpis.orders === 0 && r.body.report.kpis.visitors === 0, 'yesterday is empty');
+    r = await call(dash.getDashboard, { query: { range: '7d', funnel: String(f2._id) } });
+    rep = r.body.report;
+    ok(rep.kpis.orders === 1 && rep.series.length === 7 && rep.granularity === 'day', '7d + funnel scope, daily series');
+    const pr = dash.parseRange({ range: 'custom', from: '2026-11-10', to: '2026-11-01' });
+    ok((pr.to - pr.from) === 10 * 864e5, 'custom range: swapped dates handled, inclusive');
+    ok(dash.parseRange({ range: 'bogus' }).key === 'today', 'unknown range → today');
+
     // Orders list filter
     r = await call(admin.listOrders, { query: { funnel: String(def._id) } });
     ok(r.body.orders.length === 2 && r.body.orders.every((o) => String(o.productId) === String(def._id)), 'orders filter = default');
