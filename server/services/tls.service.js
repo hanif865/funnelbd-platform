@@ -76,9 +76,16 @@ async function writeAtomic(file, data, mode) {
 
 async function saveCert(host, key, cert) {
   const dir = hostDir(host);
+  await ensureCertRoot();
   await fs.mkdir(dir, { recursive: true, mode: 0o755 });
   await writeAtomic(path.join(dir, 'privkey.pem'), key, 0o640);
   await writeAtomic(path.join(dir, 'fullchain.pem'), cert, 0o644);
+}
+
+/** nginx workers (www-data) must be able to enter the cert root. */
+async function ensureCertRoot() {
+  await fs.mkdir(config.tls.certDir, { recursive: true, mode: 0o755 });
+  if (process.platform !== 'win32') await fs.chmod(config.tls.certDir, 0o755).catch(() => {});
 }
 
 export async function removeCert(host) {
@@ -90,6 +97,7 @@ async function accountKey(acme) {
   const file = path.join(config.tls.certDir, '_account', 'account.key');
   try { return await fs.readFile(file); } catch { /* create */ }
   const key = await acme.crypto.createPrivateKey();
+  await ensureCertRoot();
   await fs.mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
   await fs.writeFile(file, key, { mode: 0o600 });
   return key;
