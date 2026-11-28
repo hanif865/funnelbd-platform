@@ -8,6 +8,7 @@ import Domains from './pages/Domains.jsx';
 import MetaAds from './pages/MetaAds.jsx';
 import Accounts from './pages/Accounts.jsx';
 import PlatformAI from './pages/PlatformAI.jsx';
+import MediaLibrary from './pages/MediaLibrary.jsx';
 import Orders from './pages/Orders.jsx';
 import OrderDetail from './pages/OrderDetail.jsx';
 import Tracking from './pages/Tracking.jsx';
@@ -48,6 +49,7 @@ export default function App() {
         <Route path="/platform-ai" element={<PlatformAI />} />
         <Route path="/funnels" element={<Funnels />} />
         <Route path="/domains" element={<Domains />} />
+        <Route path="/media" element={<MediaLibrary />} />
         <Route path="/orders" element={<Orders />} />
         <Route path="/orders/:id" element={<OrderDetail />} />
         <Route path="/incomplete" element={<Incomplete />} />

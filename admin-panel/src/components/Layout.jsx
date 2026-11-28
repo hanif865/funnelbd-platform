@@ -26,6 +26,7 @@ const NAV = [
       { to: '/order-call', label: 'Confirmation call', icon: 'phone', adminOnly: true },
       { to: '/page-editor', label: 'Landing page', icon: 'layout', adminOnly: true },
       { to: '/builder', label: 'AI landing builder', icon: 'megaphone', adminOnly: true },
+      { to: '/media', label: 'Media library', icon: 'image', adminOnly: true },
       { to: '/domains', label: 'Domains', icon: 'globe', adminOnly: true },
     ],
   },

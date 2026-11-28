@@ -5,6 +5,7 @@ import { mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { nanoid } from 'nanoid';
 import { optimizeToWebpSet, ImageProcessingError } from '../services/image.service.js';
+import { recordMedia } from './media.controller.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const UPLOAD_DIR = path.resolve(__dirname, '../../public/uploads');
@@ -47,9 +48,20 @@ export function handleUpload(req, res, next) {
         variants.map((v) => fs.writeFile(path.join(UPLOAD_DIR, `${id}-${v.width}.webp`), v.buffer).catch(() => {}))
       );
 
+      const url = `/public/uploads/${filename}`;
+      // Every upload shows up in the account's media library.
+      const media = await recordMedia({
+        accountId: req.accountId,
+        url,
+        name: req.body?.name || req.file.originalname,
+        width, height, bytes: buffer.length, originalBytes: req.file.size,
+        uploadedBy: req.admin?._id,
+      }).catch(() => null);
+
       res.status(201).json({
         ok: true,
-        url: `/public/uploads/${filename}`,
+        id: media?._id,
+        url,
         width,
         height,
         originalBytes: req.file.size,
