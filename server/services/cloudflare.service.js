@@ -25,14 +25,14 @@ async function cfApi(path, opts = {}) {
   return res.json().catch(() => ({ success: false, errors: [{ message: 'invalid response' }] }));
 }
 
-/** Create a custom hostname (issues a DV cert via TXT). Returns { id, status } or { error }. */
+/** Create a custom hostname (DV cert validated over HTTP once the tenant's CNAME points at CF_FALLBACK_HOST). Returns { id, status } or { error }. */
 export async function createCustomHostname(hostname) {
   if (!cfConfigured()) return { skipped: true };
   const data = await cfApi(`/zones/${config.cloudflare.zoneId}/custom_hostnames`, {
     method: 'POST',
     body: JSON.stringify({
       hostname,
-      ssl: { method: 'txt', type: 'dv', settings: { min_tls_version: '1.2' } },
+      ssl: { method: 'http', type: 'dv', settings: { min_tls_version: '1.2' } },
     }),
   });
   if (!data.success) return { error: data.errors?.[0]?.message || 'Cloudflare error' };

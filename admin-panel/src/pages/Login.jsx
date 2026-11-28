@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth.jsx';
+import { api } from '../api.js';
 
 export default function Login() {
   const { login, signup } = useAuth();
@@ -10,6 +11,17 @@ export default function Login() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
+  const [subCheck, setSubCheck] = useState(null); // { available, host }
+
+  // Live subdomain preview + availability (host comes from the server's APP_DOMAIN).
+  useEffect(() => {
+    const raw = form.subdomain.trim();
+    if (mode !== 'signup' || !raw) { setSubCheck(null); return undefined; }
+    const id = setTimeout(() => {
+      api('/signup/check', { params: { subdomain: raw } }).then(setSubCheck).catch(() => setSubCheck(null));
+    }, 300);
+    return () => clearTimeout(id);
+  }, [form.subdomain, mode]);
 
   async function onSubmit(e) {
     e.preventDefault();
@@ -54,7 +66,11 @@ export default function Login() {
 
             <label className="lbl" htmlFor="su-sub">Subdomain <span className="muted">(optional)</span></label>
             <input id="su-sub" value={form.subdomain} onChange={set('subdomain')} placeholder="acme" />
-            {form.subdomain && <small className="muted">{form.subdomain.trim().toLowerCase().replace(/[^a-z0-9-]/g, '')}.funnelbd.com</small>}
+            {subCheck?.host && (
+              <small className={subCheck.available ? 'muted' : 'err'}>
+                {subCheck.host} {subCheck.available ? '✓ available' : '— not available'}
+              </small>
+            )}
           </>
         )}
 

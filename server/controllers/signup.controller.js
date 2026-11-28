@@ -4,6 +4,7 @@ import { signAdminToken } from '../utils/jwt.js';
 import { config } from '../config/index.js';
 import { provisionStarterFunnel } from '../services/provision.service.js';
 import { invalidateDomainCache } from '../services/domain.service.js';
+import { provisionDomainTls } from '../services/tls.service.js';
 
 // Subdomains we never hand to tenants.
 const RESERVED = new Set(['www', 'admin', 'api', 'app', 'mail', 'ftp', 'cdn', 'static', 'assets', 'dashboard', 'support', 'help', 'status', 'blog', 'dev', 'staging', 'test', 'funnel', 'funnels', 'checkout', 'shop', 'store', 'account', 'auth', 'login', 'signup']);
@@ -60,8 +61,10 @@ export async function signup(req, res, next) {
     await account.save();
 
     const host = `${slug}.${config.appDomain}`;
-    await Domain.create({ host, accountId: account._id, type: 'subdomain', verified: true, isPrimary: true });
+    const subDomain = await Domain.create({ host, accountId: account._id, type: 'subdomain', verified: true, isPrimary: true });
     invalidateDomainCache();
+    // HTTPS for the new subdomain (acme mode; no-op otherwise), in the background.
+    provisionDomainTls(subDomain._id).catch(() => {});
 
     await provisionStarterFunnel(account._id, { name: businessName });
 

@@ -5,7 +5,7 @@ import Icon from '../components/Icon.jsx';
 
 // Account-level custom domains + the free signup subdomain. Not funnel-scoped.
 export default function Domains() {
-  const [data, setData] = useState({ domains: [], appDomain: '', tlsAuto: false });
+  const [data, setData] = useState({ domains: [], appDomain: '', tlsAuto: false, tlsMode: 'off' });
   const [adding, setAdding] = useState(false);
   const [host, setHost] = useState('');
   const [msg, setMsg] = useState(null);
@@ -15,6 +15,25 @@ export default function Domains() {
     setData(await api('/domains'));
   }, []);
   useEffect(() => { load(); }, [load]);
+
+  // While a certificate is being issued, refresh every 5s.
+  const issuing = data.domains.some((d) => d.verified && d.tls?.status === 'pending');
+  useEffect(() => {
+    if (!issuing) return undefined;
+    const id = setInterval(() => { load().catch(() => {}); }, 5000);
+    return () => clearInterval(id);
+  }, [issuing, load]);
+
+  async function retryTls(d) {
+    setBusy(true); setMsg(null);
+    try {
+      const r = await api('/domains/' + d._id + '/tls', { method: 'POST' });
+      if (r.tls?.status === 'active') setMsg({ ok: true, text: `HTTPS is active on ${d.host}.` });
+      else if (r.tls?.error) setMsg({ ok: false, text: r.tls.error });
+      await load();
+    } catch (e) { setMsg({ ok: false, text: e.message }); }
+    finally { setBusy(false); }
+  }
 
   async function add() {
     if (!host.trim()) return;
@@ -61,7 +80,13 @@ export default function Domains() {
       {msg && <Notice type={msg.ok ? 'ok' : 'err'}>{msg.text}</Notice>}
       {!data.tlsAuto && (
         <p className="muted" style={{ fontSize: '.84rem' }}>
-          Note: automatic HTTPS for custom domains isn’t configured on this server — TLS must be handled by the operator (e.g. Cloudflare for SaaS).
+          Note: automatic HTTPS for custom domains is turned off on this server (TLS_MODE=off).
+        </p>
+      )}
+      {data.tlsAuto && (
+        <p className="muted" style={{ fontSize: '.84rem' }}>
+          HTTPS is set up automatically after your domain is verified{data.tlsMode === 'acme' ? ' (free Let’s Encrypt certificate, renewed automatically)' : ''}.
+          {data.tlsMode === 'acme' && ' If your DNS is on Cloudflare, set the record to “DNS only” (grey cloud).'}
         </p>
       )}
 
@@ -82,8 +107,9 @@ export default function Domains() {
             <b style={{ fontSize: '1rem' }}>{d.host}</b>
             <Pill color={d.type === 'subdomain' ? '#64748b' : '#7c3aed'} small>{d.type === 'subdomain' ? 'Free subdomain' : 'Custom'}</Pill>
             {d.verified ? <Pill color="#10b981" small>Verified</Pill> : <Pill color="#f59e0b" small>Pending DNS</Pill>}
+            {d.type === 'custom' && d.verified && data.tlsAuto && <TlsPill tls={d.tls} />}
             {d.isPrimary && <Pill color="#0ea5e9" small>Primary</Pill>}
-            <a href={`https://${d.host}/funnel-step/checkout/`} target="_blank" rel="noreferrer" className="muted" style={{ marginLeft: 'auto', fontSize: '.84rem' }}>
+            <a href={`${d.type === 'custom' && data.tlsAuto && d.tls?.status !== 'active' ? 'http' : 'https'}://${d.host}/funnel-step/checkout/`} target="_blank" rel="noreferrer" className="muted" style={{ marginLeft: 'auto', fontSize: '.84rem' }}>
               Open <Icon name="external" size={13} />
             </a>
           </div>
@@ -91,14 +117,35 @@ export default function Domains() {
           {d.instructions && (
             <div style={{ marginTop: 10 }}>
               <p className="muted" style={{ margin: '0 0 6px', fontSize: '.86rem' }}>Add these DNS records at your domain provider, then click Verify:</p>
-              <DnsRow rec={d.instructions.cname} />
+              <DnsRow rec={d.instructions.route} />
               <DnsRow rec={d.instructions.txt} />
             </div>
+          )}
+
+          {d.type === 'custom' && d.verified && data.tlsAuto && d.tls?.status !== 'active' && (
+            <div style={{ marginTop: 10 }}>
+              {d.tls?.status === 'pending' && <p className="muted" style={{ margin: 0, fontSize: '.86rem' }}>Issuing the HTTPS certificate… this usually takes under a minute.</p>}
+              {(d.tls?.status === 'waiting_dns' || d.tls?.status === 'error') && (
+                <>
+                  <Notice type="err">{d.tls.error || 'HTTPS could not be set up yet.'}</Notice>
+                  {d.route && <DnsRow rec={d.route} />}
+                  <p className="muted" style={{ margin: '6px 0 0', fontSize: '.8rem' }}>We retry automatically every so often — or fix DNS and click Retry HTTPS.</p>
+                </>
+              )}
+            </div>
+          )}
+          {d.type === 'custom' && d.tls?.status === 'active' && d.tls?.expiresAt && (
+            <p className="muted" style={{ margin: '8px 0 0', fontSize: '.8rem' }}>
+              Certificate valid until {new Date(d.tls.expiresAt).toLocaleDateString()} — renews automatically.
+            </p>
           )}
 
           <div className="fr-actions" style={{ marginTop: 10, gap: 6, flexWrap: 'wrap' }}>
             {d.type === 'custom' && !d.verified && (
               <button className="btn-primary sm" onClick={() => verify(d)} disabled={busy}><Icon name="refresh" size={14} /> Verify</button>
+            )}
+            {d.type === 'custom' && d.verified && data.tlsAuto && d.tls?.status !== 'active' && d.tls?.status !== 'pending' && (
+              <button className="btn-primary sm" onClick={() => retryTls(d)} disabled={busy}><Icon name="refresh" size={14} /> Retry HTTPS</button>
             )}
             {d.verified && !d.isPrimary && (
               <button className="btn-ghost sm" onClick={() => makePrimary(d)}>Make primary</button>
@@ -115,7 +162,17 @@ export default function Domains() {
   );
 }
 
+function TlsPill({ tls }) {
+  const st = tls?.status || 'none';
+  if (st === 'active') return <Pill color="#10b981" small>HTTPS</Pill>;
+  if (st === 'pending') return <Pill color="#0ea5e9" small>HTTPS: issuing…</Pill>;
+  if (st === 'waiting_dns') return <Pill color="#f59e0b" small>HTTPS: waiting for DNS</Pill>;
+  if (st === 'error') return <Pill color="#ef4444" small>HTTPS failed</Pill>;
+  return <Pill color="#64748b" small>No HTTPS yet</Pill>;
+}
+
 function DnsRow({ rec }) {
+  if (!rec) return null;
   return (
     <div className="kv" style={{ fontFamily: 'monospace', fontSize: '.8rem', alignItems: 'start' }}>
       <span style={{ minWidth: 48 }}>{rec.type}</span>

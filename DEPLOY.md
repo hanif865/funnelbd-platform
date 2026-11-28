@@ -84,6 +84,27 @@ sudo nginx -t && sudo systemctl reload nginx
 - অ্যাপ `trust proxy` অন করা আছে → `CF-Connecting-IP` থেকে আসল IP নেয় (tracking-এর জন্য জরুরি)।
 - Caching: `/public/*` ও `/admin/assets/*` এজ-এ ক্যাশ হবে; HTML/`/api/*` ক্যাশ নয়।
 
+## ৪.১ মার্চেন্টের নিজের ডোমেইনে অটো HTTPS
+মার্চেন্ট Domains পেজে ডোমেইন যোগ করে → DNS দেয় → Verify চাপে। এরপর সার্ভার নিজেই HTTPS সার্টিফিকেট নেয় এবং মেয়াদ শেষের ৩০ দিন আগে নিজেই রিনিউ করে। দুটো উপায় আছে, `.env`-এর `TLS_MODE` দিয়ে ঠিক হয় (`auto` হলে নিজেই বেছে নেয়):
+
+**ক) Let's Encrypt (ডিফল্ট, ফ্রি, Cloudflare লাগে না)**
+1. `.env`: `SERVER_IP=<VPS-এর পাবলিক IP>` (মার্চেন্টকে A রেকর্ড এটা দেখানো হয়), চাইলে `ACME_EMAIL=`।
+2. nginx-এ ক্যাচ-অল ব্লক: `nginx/custom-domains.conf` কপি করে `/var/www/funnelbd` ও `3000` ঠিক করো।
+   ```bash
+   sudo cp nginx/custom-domains.conf /etc/nginx/sites-available/funnelbd-custom-domains
+   sudo ln -s /etc/nginx/sites-available/funnelbd-custom-domains /etc/nginx/sites-enabled/
+   sudo nginx -t && sudo systemctl reload nginx
+   ```
+   regex `server_name` হওয়ায় সার্ভারের অন্য সাইটগুলোর উপর প্রভাব পড়ে না। নতুন সার্টিফিকেটের জন্য আর nginx reload লাগে না।
+3. `pm2 reload ecosystem.config.cjs` → লগে `[tls] custom-domain HTTPS: acme` দেখা যাবে।
+- সার্টিফিকেট থাকে `<app>/certs/<ডোমেইন>/` (git-এ যায় না)। nginx (www-data) যেন key পড়তে পারে, তাই অ্যাপ ফাইলের group `www-data` করে দেয় (PM2 root হিসেবে চললে নিজেই হয়)।
+- মার্চেন্টের DNS Cloudflare-এ থাকলে রেকর্ডটা **DNS only (ধূসর মেঘ)** রাখতে হবে।
+- ডোমেইন সার্ভারে না পৌঁছালে Domains পেজে "waiting for DNS" দেখায়; অ্যাপ নিজে পরে আবার চেষ্টা করে, বা মার্চেন্ট "Retry HTTPS" চাপে।
+- টেস্টের সময় `ACME_STAGING=1` (Let's Encrypt-এর রেট লিমিটে না পড়তে)।
+
+**খ) Cloudflare for SaaS (প্রথম ১০০ ডোমেইন ফ্রি)**
+APP_DOMAIN Cloudflare-এ থাকলে: SSL/TLS → Custom Hostnames চালু করো, একটা proxied রেকর্ড (যেমন `customers.<APP_DOMAIN>` → VPS IP) বানিয়ে সেটাকে Fallback Origin করো। `.env`: `CF_API_TOKEN` (Zone → SSL and Certificates: Edit), `CF_ZONE_ID`, `CF_FALLBACK_HOST=customers.<APP_DOMAIN>`। মার্চেন্টকে তখন CNAME → `CF_FALLBACK_HOST` দেখানো হয়।
+
 ## ৫. স্পিড চেকলিস্ট (মোবাইল Lighthouse ৯০+)
 - ল্যান্ডিং পেজ SSR + মিনিমাল JS (tracker + checkout, দুটোই `defer`)।
 - যেকোনো ফরম্যাটে ছবি আপলোড করো (JPG/PNG/GIF/AVIF/WebP, ১৫MB পর্যন্ত; iPhone থেকে ব্রাউজারে আপলোড করলে HEIC নিজেই JPG হয়ে যায়) — সার্ভার নিজে EXIF মুছে, ১২০০px-এ ছোট করে **WebP**-এ সেভ করে।

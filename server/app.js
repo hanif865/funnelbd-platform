@@ -17,6 +17,7 @@ import adminRoutes from './routes/admin.routes.js';
 import crmRoutes from './routes/crm.routes.js';
 import { startFollowUpSweep } from './services/followup.service.js';
 import { reportError, watchDbConnection } from './services/systemErrors.js';
+import { acmeChallengeHandler, startTlsSweep } from './services/tls.service.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -85,6 +86,9 @@ export function createApp() {
   // URLs ever change content — safe to cache for a year, immutable.
   app.use('/public', express.static(path.join(ROOT, 'public'), { maxAge: config.isProd ? '365d' : 0, immutable: config.isProd }));
 
+  // Let's Encrypt HTTP-01 challenges for tenant custom domains.
+  app.get('/.well-known/acme-challenge/:token', acmeChallengeHandler);
+
   // Health check.
   app.get('/health', (req, res) => res.json({ ok: true, ts: Date.now() }));
 
@@ -143,6 +147,7 @@ export async function start() {
   });
   // Periodic abandoned-checkout follow-up (no-op unless SMS + follow-up enabled).
   startFollowUpSweep();
+  startTlsSweep();
 }
 
 // Auto-start when run directly (`node server/app.js`). Process managers like

@@ -73,6 +73,7 @@ import {
   addDomain,
   verifyDomain,
   domainTlsStatus,
+  retryDomainTls,
   setPrimaryDomain,
   deleteDomain,
 } from '../controllers/domain.controller.js';
@@ -185,6 +186,7 @@ router.get('/domains', requireAdmin, requireRole('admin'), listDomains);
 router.post('/domains', requireAdmin, requireRole('admin'), addDomain);
 router.post('/domains/:id/verify', requireAdmin, requireRole('admin'), verifyDomain);
 router.get('/domains/:id/tls', requireAdmin, requireRole('admin'), domainTlsStatus);
+router.post('/domains/:id/tls', requireAdmin, requireRole('admin'), retryDomainTls);
 router.post('/domains/:id/primary', requireAdmin, requireRole('admin'), setPrimaryDomain);
 router.delete('/domains/:id', requireAdmin, requireRole('admin'), deleteDomain);
 

@@ -19,6 +19,7 @@
     "analytics:reset": "node server/scripts/reset-section-analytics.js",
     "funnel:migrate": "node server/scripts/assign-default-funnel.js",
     "saas:migrate": "node server/scripts/saas-migrate.js",
+    "domains:rehome": "node server/scripts/rehome-subdomains.js",
     "superadmin:create": "node server/scripts/create-superadmin.js",
     "images:optimize": "node server/scripts/optimize-images.js",
     "images:variants": "node server/scripts/regenerate-image-variants.js",
@@ -31,6 +32,7 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.133.0",
+    "acme-client": "^5.4.0",
     "bcryptjs": "^2.4.3",
     "bullmq": "^5.34.0",
     "compression": "^1.8.1",

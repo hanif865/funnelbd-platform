@@ -22,7 +22,7 @@ export default {
     // Add a custom domain.
     let r = await call(domains.addDomain, asA({ body: { host: 'https://Shop.Example.com/' } }));
     ok(r.status === 201 && r.body.domain.host === 'shop.example.com' && r.body.domain.verified === false, 'domain added (normalized, unverified)');
-    ok(r.body.instructions.txt.value.startsWith('fbd-verify-') && r.body.instructions.cname.value === config.appDomain, 'DNS instructions returned');
+    ok(r.body.instructions.txt.value.startsWith('fbd-verify-') && r.body.instructions.route.type === 'CNAME' && r.body.instructions.route.value === config.appDomain, 'DNS instructions returned');
     const dom = r.body.domain;
     const token = dom.verificationToken;
 

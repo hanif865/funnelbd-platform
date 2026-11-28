@@ -49,6 +49,31 @@ export const config = {
   cloudflare: {
     apiToken: (process.env.CF_API_TOKEN || '').trim(),
     zoneId: (process.env.CF_ZONE_ID || '').trim(),
+    // Proxied hostname in the CF zone that tenant domains CNAME to (the
+    // "fallback origin" of Cloudflare for SaaS), e.g. customers.funnelbd.com.
+    fallbackHost: (process.env.CF_FALLBACK_HOST || '').trim().toLowerCase(),
+  },
+  // HTTPS for tenant custom domains.
+  //   auto (default) → Cloudflare for SaaS when CF_* is set, otherwise the
+  //                    built-in Let's Encrypt issuer in production, off in dev.
+  //   cloudflare | acme | off → force one.
+  tls: {
+    mode: (process.env.TLS_MODE || 'auto').trim().toLowerCase(),
+    // Where Let's Encrypt certs are written (<dir>/<host>/fullchain.pem +
+    // privkey.pem). nginx reads them by SNI — see DEPLOY.md.
+    certDir: path.resolve((process.env.TLS_CERT_DIR || '').trim() || path.resolve(__dirname, '../../certs')),
+    // Group that may read the private keys (nginx workers). Ignored if absent.
+    certGroup: (process.env.TLS_CERT_GROUP || 'www-data').trim(),
+    acmeEmail: (process.env.ACME_EMAIL || '').trim(),
+    acmeStaging: /^(1|true|yes)$/i.test(process.env.ACME_STAGING || ''),
+    // What tenants point their domain at: the server's public IP (A record,
+    // works for root domains too) and/or a DNS-only hostname (CNAME).
+    serverIp: (process.env.SERVER_IP || '').trim(),
+    cnameTarget: (process.env.CUSTOM_DOMAIN_TARGET || '').trim().toLowerCase(),
+    // acme mode: also issue a cert per free subdomain (<slug>.APP_DOMAIN), so
+    // no wildcard certificate is needed. Set 0 if nginx already serves a
+    // *.APP_DOMAIN wildcard cert.
+    subdomainCerts: !/^(0|false|no)$/i.test(process.env.TLS_SUBDOMAIN_CERTS || ''),
   },
 
   mongoUri: required('MONGODB_URI'),
