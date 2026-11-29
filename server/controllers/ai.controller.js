@@ -4,6 +4,7 @@ import {
   generateLandingContent,
   generateLandingHtml as aiGenerateLandingHtml,
   AINotConfiguredError,
+  AIOutputError,
 } from '../services/ai.service.js';
 import { sanitizeBuilderHtml, sanitizeBuilderCss } from '../utils/sanitizeBuilder.js';
 
@@ -54,9 +55,13 @@ function handleAiError(err, res, next) {
     return res.status(503).json({ error: err.message });
   }
   if (err?.name === 'AuthenticationError' || err?.status === 401) {
-    return res.status(503).json({ error: 'AI credentials are invalid. Check ANTHROPIC_API_KEY.' });
+    return res.status(503).json({ error: 'The AI API key is invalid. The platform super-admin can fix it under Platform → AI settings.' });
   }
-  if (err?.message && /Enter a product name|not JSON|Empty AI/.test(err.message)) {
+  // The model answered but unusably (cut off / malformed): ask to retry,
+  // not a server crash.
+  if (err instanceof AIOutputError) return res.status(502).json({ error: err.message });
+  if (err?.status === 429) return res.status(503).json({ error: 'The AI service is busy or out of credit right now. Try again in a minute.' });
+  if (err?.message && /Enter a product name/.test(err.message)) {
     return res.status(400).json({ error: err.message });
   }
   next(err);

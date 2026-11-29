@@ -5,7 +5,7 @@ import {
 } from '../services/meta.service.js';
 import { buildAdsReport } from '../services/adsReport.service.js';
 import * as adLaunch from '../services/adLaunch.service.js';
-import { generateAdsReportInsight, aiConfigured, AINotConfiguredError } from '../services/ai.service.js';
+import { generateAdsReportInsight, aiConfigured, AINotConfiguredError, AIOutputError } from '../services/ai.service.js';
 
 function acct(req) {
   const id = req.accountId;
@@ -27,6 +27,7 @@ function sendServiceError(res, err, next) {
     return res.status(precondition ? 400 : 502).json({ error: err.message });
   }
   if (err instanceof AINotConfiguredError) return res.status(503).json({ error: err.message });
+  if (err instanceof AIOutputError) return res.status(502).json({ error: err.message });
   if (/not found|invalid launch id|pick a funnel|funnel not found/i.test(err.message || '')) {
     return res.status(400).json({ error: err.message });
   }
@@ -122,6 +123,7 @@ export async function draftAdPlan(req, res, next) {
     res.json(out);
   } catch (err) {
     if (err instanceof AINotConfiguredError) return res.status(503).json({ error: err.message });
+    if (err instanceof AIOutputError) return res.status(502).json({ error: err.message });
     if (err instanceof MetaError) return res.status(/not connected|not ready/i.test(err.message) ? 400 : 502).json({ error: err.message });
     if (/funnel|product/i.test(err.message)) return res.status(400).json({ error: err.message });
     next(err);

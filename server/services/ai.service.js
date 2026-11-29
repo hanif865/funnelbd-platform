@@ -103,8 +103,16 @@ export async function testAi() {
  * @param {{ system: string, user: string, maxTokens?: number }} args
  * @returns {Promise<string>} the model's text output
  */
-async function callModel({ system, user, maxTokens = 4000 }) {
-  if (provider() === 'openai') {
+// Test hook: replace the provider call with fn({ system, user, maxTokens }) → { text, truncated }.
+let modelOverride = null;
+export function __setModelOverride(fn) { modelOverride = fn || null; }
+
+async function callModel({ system, user, maxTokens = 4000, requireComplete = false }) {
+  let text = '';
+  let truncated = false;
+  if (modelOverride) {
+    ({ text = '', truncated = false } = await modelOverride({ system, user, maxTokens }));
+  } else if (provider() === 'openai') {
     const resp = await openaiClient().chat.completions.create({
       model: openaiModel(),
       max_tokens: maxTokens,
@@ -113,15 +121,29 @@ async function callModel({ system, user, maxTokens = 4000 }) {
         { role: 'user', content: user },
       ],
     });
-    return resp.choices?.[0]?.message?.content || '';
+    text = resp.choices?.[0]?.message?.content || '';
+    truncated = resp.choices?.[0]?.finish_reason === 'length';
+  } else {
+    const resp = await anthropicClient().messages.create({
+      model: anthropicModel(),
+      max_tokens: maxTokens,
+      system,
+      messages: [{ role: 'user', content: user }],
+    });
+    text = (resp.content || []).find((b) => b.type === 'text')?.text || '';
+    truncated = resp.stop_reason === 'max_tokens';
   }
-  const resp = await anthropicClient().messages.create({
-    model: anthropicModel(),
-    max_tokens: maxTokens,
-    system,
-    messages: [{ role: 'user', content: user }],
-  });
-  return (resp.content || []).find((b) => b.type === 'text')?.text || '';
+  // JSON answers that hit the length limit are cut mid-way and can't be parsed.
+  if (truncated && requireComplete) throw new AIOutputError('The AI answer was too long and got cut off. Try again, or ask for a shorter page.');
+  return text;
+}
+
+/** The model answered, but not in a usable form (cut off / not valid JSON). */
+export class AIOutputError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = 'AIOutputError';
+  }
 }
 
 export class AINotConfiguredError extends Error {
@@ -155,13 +177,17 @@ function systemPrompt(language) {
 }
 
 function extractJson(text) {
-  if (!text) throw new Error('Empty AI response.');
+  if (!text) throw new AIOutputError('The AI returned an empty answer. Please try again.');
   // Strip accidental code fences, then take the outermost { … }.
   const cleaned = String(text).replace(/```json\s*|\s*```/g, '').trim();
   const start = cleaned.indexOf('{');
   const end = cleaned.lastIndexOf('}');
-  if (start === -1 || end === -1 || end <= start) throw new Error('AI response was not JSON.');
-  return JSON.parse(cleaned.slice(start, end + 1));
+  if (start === -1 || end === -1 || end <= start) throw new AIOutputError('The AI answer was not in the expected format. Please try again.');
+  try {
+    return JSON.parse(cleaned.slice(start, end + 1));
+  } catch {
+    throw new AIOutputError('The AI answer was not in the expected format. Please try again.');
+  }
 }
 
 /** Keep only the Landing-page-editor fields the funnel accepts. */
@@ -191,7 +217,7 @@ export async function generateLandingContent({ productName, notes = '', language
     (notes ? `Seller notes / details: ${String(notes).slice(0, 2000)}\n` : '') +
     `Generate the funnel copy JSON now.`;
 
-  const text = await callModel({ system: systemPrompt(language), user: userMsg, maxTokens: 4000 });
+  const text = await callModel({ system: systemPrompt(language), user: userMsg, maxTokens: 6000, requireComplete: true });
   const data = extractJson(text);
 
   // Sanitize to exactly what the funnel accepts.
@@ -268,7 +294,7 @@ export async function generateLandingHtml({ productName = '', details = '', lang
       (details ? `Seller notes / details: ${String(details).slice(0, 3000)}\n` : '') +
       `Build the landing page JSON now.`;
 
-  const text = await callModel({ system: builderSystemPrompt(language), user: userMsg, maxTokens: 8000 });
+  const text = await callModel({ system: builderSystemPrompt(language), user: userMsg, maxTokens: 16000, requireComplete: true });
   const data = extractJson(text);
   return {
     html: typeof data?.html === 'string' ? data.html : '',
@@ -356,7 +382,7 @@ export async function generateAdPlan({ productName, details = '', language = 'bn
     (details ? `Details / benefits: ${String(details).slice(0, 2000)}\n` : '') +
     `Draft the ad plan JSON now.`;
 
-  const text = await callModel({ system: adPlanSystemPrompt(language), user, maxTokens: 1200 });
+  const text = await callModel({ system: adPlanSystemPrompt(language), user, maxTokens: 2000, requireComplete: true });
   return extractJson(text);
 }
 
