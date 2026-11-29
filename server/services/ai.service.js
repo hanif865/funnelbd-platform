@@ -247,54 +247,150 @@ export async function generateLandingContent({ productName, notes = '', language
 // via Product.builder. The model MUST keep the live order form + gallery by
 // emitting the fk-dyn-* placeholders the server replaces with real partials.
 
-function builderSystemPrompt(language) {
+// How each hero layout (same keys as the Landing page editor) should look.
+const HERO_LAYOUTS = {
+  gallery: 'the product gallery slider first ([gallery] or [photo 1]), with only a short headline after it',
+  'title-top': 'a big headline, then the product gallery/photo',
+  'title-desc-top': 'a big headline and a short 1–2 line description, then the product gallery/photo',
+  'full-stack': 'a small badge, a big headline and a short description, then the gallery/photo, then a line of extra text, the [price] and an [order-button]',
+  'gallery-first': 'the gallery/photo first, then the headline and a short description',
+  'gallery-price': 'the gallery/photo first, then the headline, the [price] and an [order-button]',
+  split: 'two columns on desktop — photo on the left, headline + description + [price] + [order-button] on the right (stacked on mobile)',
+  'split-reverse': 'two columns on desktop — headline + description + [price] + [order-button] on the left, photo on the right (stacked on mobile)',
+  overlay: 'a large [photo 1] with the headline and an [order-button] laid over it on a dark gradient',
+  card: 'a bold coloured card holding a small badge, the headline and a short description, then the gallery/photo',
+  highlight: 'a bright highlight band with one key promise, then the headline, the gallery/photo and a short description',
+  minimal: 'calm and centred — headline, short description, the photo, then an [order-button]',
+};
+const SECTION_OPTIONS = {
+  benefits: 'Benefits / why buy (5–7 concrete points)',
+  usage: 'How to use',
+  trust: 'Why trust us (original product, cash on delivery, fast delivery, easy return)',
+  reviews: 'Customer reviews — put the [reviews] shortcode in this section',
+  video: 'Product video — put the [video] shortcode in this section',
+  faq: 'FAQ (4–6 common questions with short answers)',
+  guarantee: 'Guarantee / return policy',
+  urgency: 'Limited-time offer / urgency (no fake countdown numbers)',
+  specs: 'Size / specification table',
+  delivery: 'Delivery & payment info (charges, time, COD)',
+};
+
+/** Clean the builder options the admin chose (everything optional). */
+export function cleanBuilderOptions(o = {}) {
+  const pick = (v, list, d) => (list.includes(v) ? v : d);
+  return {
+    hero: HERO_LAYOUTS[o.hero] ? o.hero : 'auto',
+    gallery: pick(o.gallery, ['hero', 'after-checkout', 'none'], 'hero'),
+    checkout: pick(o.checkout, ['early', 'middle', 'end'], 'early'),
+    sections: Array.isArray(o.sections) ? o.sections.filter((s) => SECTION_OPTIONS[s]).slice(0, 10) : null,
+    tone: pick(o.tone, ['bold', 'friendly', 'premium', 'simple'], 'bold'),
+    photoCount: Math.max(0, Math.min(20, parseInt(o.photoCount, 10) || 0)),
+    hasReviews: !!o.hasReviews,
+    hasVideo: !!o.hasVideo,
+  };
+}
+
+function builderSystemPrompt(language, opts = cleanBuilderOptions()) {
   const lang = language === 'en' ? 'English' : 'Bangla (বাংলা)';
+  const photos = opts.photoCount
+    ? `The funnel has ${opts.photoCount} product photo(s): use [photo 1] … [photo ${opts.photoCount}] to show a specific one (e.g. inside a benefits section).`
+    : 'The funnel has no product photos yet — use [gallery] only once and do not use [photo N].';
+  const galleryRule = {
+    hero: 'Put [gallery] (the live image slider) inside the Hero section.',
+    'after-checkout': 'Put [gallery] (the live image slider) in its own section right AFTER the order form section. In the hero use [photo 1] instead.',
+    none: 'Do NOT use [gallery]. Use [photo N] where a picture helps.',
+  }[opts.gallery];
+  const checkoutRule = {
+    early: 'Put the order form section ([checkout]) right after the Hero (COD buyers decide fast).',
+    middle: 'Put the order form section ([checkout]) after the benefits/trust sections, in the middle of the page.',
+    end: 'Put the order form section ([checkout]) near the end, after the content sections (before FAQ/footer-like sections).',
+  }[opts.checkout];
+  const wanted = (opts.sections && opts.sections.length ? opts.sections : ['benefits', 'trust', 'reviews', 'faq'])
+    .filter((s) => (s !== 'reviews' || opts.hasReviews) && (s !== 'video' || opts.hasVideo))
+    .map((s) => `   - ${SECTION_OPTIONS[s]}`);
+  const tone = { bold: 'bold, urgent and energetic', friendly: 'warm and friendly', premium: 'premium, elegant and calm', simple: 'simple and clear' }[opts.tone];
+
   return [
     `You are a landing-page builder for a Bangladeshi single-product cash-on-delivery (COD) e-commerce funnel.`,
     `You output the BODY of a high-converting, mobile-first landing page as HTML + CSS that plugs into an existing system.`,
     ``,
     `Return ONLY a single JSON object (no markdown, no commentary) with keys "html", "css" and "fields":`,
-    `- "html": the page body markup (NO <html>, <head>, <body>, <script>, <style>, <iframe> tags).`,
+    `- "html": the page body markup (NO <html>, <head>, <body>, <script>, <style>, <link>, <meta>, <iframe> tags).`,
     `- "css": plain CSS rules for the classes you used (NO <style> tag). Include @media rules for mobile.`,
     ``,
-    `HARD REQUIREMENTS — the page breaks without these:`,
-    `1. Include EXACTLY ONE \`<section class="fk-dyn fk-dyn-checkout"></section>\` where the order form belongs. The server injects the real, working checkout form here. NEVER write your own <form>, inputs, offer cards or order button inside it — leave it empty.`,
-    `2. Include EXACTLY ONE \`<section class="fk-dyn fk-dyn-gallery"></section>\` where the product image slider belongs. The server injects the real gallery. Leave it empty.`,
-    `3. Put the checkout block high on the page (COD buyers decide fast). A strong hero above it, then the checkout, then benefits/trust/reviews below.`,
-    `4. For any "order now" call-to-action button, use \`<a class="fk-btn js-scroll-checkout" href="#checkout">…</a>\` so it scrolls to the injected form. Do not invent checkout buttons of your own.`,
-    `5. Use these existing utility classes freely: fk-container (centered width wrapper — wrap each section's content in one), fk-sec (section vertical padding), fk-row + fk-col (responsive columns), fk-h (heading), fk-text (paragraph), fk-btn (button). You may add your OWN classes and style them in "css".`,
-    `6. NO external resources: no CDNs, Google Fonts, <link>, remote images, background-image URLs, or <script>. Use only text, emoji, CSS shapes/gradients, and the two dynamic blocks. The system font + stylesheet are already loaded.`,
+    `STRUCTURE — the merchant edits the page section by section, so:`,
+    `a. The html is ONLY a list of top-level <section data-fk-section="Name"> elements — nothing outside them. "Name" is a short English label the merchant sees, e.g. "Hero", "Order form", "Benefits", "Reviews", "FAQ".`,
+    `b. One idea per section. Wrap each section's content in <div class="fk-container">.`,
+    `c. Write the HTML neatly indented (2 spaces), one element per line, so non-technical people can read it.`,
+    ``,
+    `LIVE DATA SHORTCODES — the server replaces these with real, working parts of the store. Put each one on its own line:`,
+    `- [checkout] — the real order form with offers. EXACTLY ONCE, alone in a section named "Order form". Never write your own form, inputs, offer cards or prices.`,
+    `- [gallery] — the live product image slider. At most once.`,
+    `- [photo N] — product photo number N.`,
+    `- [price] — the current offer price.`,
+    `- [order-button] or [order-button text="…"] — a button that scrolls to the order form. Use it for every call to action.`,
+    `- [reviews] — the store's customer review screenshots. [video] — the product video.`,
+    ``,
+    `THIS PAGE:`,
+    `1. Hero layout: ${opts.hero === 'auto' ? 'your choice — make it strong and clear' : HERO_LAYOUTS[opts.hero]}.`,
+    `2. ${galleryRule}`,
+    `3. ${checkoutRule}`,
+    `4. ${photos}`,
+    `5. Content sections to include (in a sensible order):`,
+    ...wanted,
+    `6. Tone: ${tone}.`,
+    `7. Use these utility classes freely: fk-container, fk-sec (section padding), fk-row + fk-col (responsive columns), fk-h (heading), fk-text (paragraph). Add your OWN classes and style them in "css".`,
+    `8. NO external resources: no CDNs, Google Fonts, remote images, background-image URLs. Use text, emoji, CSS shapes/gradients and the shortcodes.`,
     ``,
     `Write ALL customer-facing text in ${lang}. Punchy, benefit-led, trustworthy. No fake medical or health claims.`,
     ``,
     `ALSO return a third key "fields" — the same copy as structured data for the page editor and the live order form:`,
     `- "fields.name": the main product headline used on the page.`,
     `- "fields.description": the benefits as an HTML <ul><li>…</li></ul> list.`,
-    `- "fields.content": object with these string keys: ${CONTENT_KEYS.join(', ')}. "usageHtml" is an HTML <ul> list; the rest are short plain strings. "buttonText", "checkoutTitle", "checkoutSubtitle" and "offersTitle" appear inside the injected order form, so make them match the page.`,
+    `- "fields.content": object with these string keys: ${CONTENT_KEYS.join(', ')}. "usageHtml" is an HTML <ul> list; the rest are short plain strings. "buttonText", "checkoutTitle", "checkoutSubtitle" and "offersTitle" appear inside the order form, so make them match the page.`,
     `When editing, return "fields" updated to match the edited page.`,
   ].join('\n');
 }
 
+const SECTION_EDIT_SYSTEM = [
+  `You edit ONE section of a Bangladeshi COD landing page. You get its HTML and an instruction.`,
+  `Return ONLY a JSON object {"html": "...", "css": "..."}:`,
+  `- "html": the full updated <section data-fk-section="…"> element (keep its data-fk-section name unless asked to rename).`,
+  `- "css": ONLY new CSS rules this change needs (empty string if none). Do not repeat existing rules.`,
+  `Keep every shortcode ([checkout], [gallery], [photo N], [price], [order-button], [reviews], [video]) unless told to remove it. No <script>, <style>, <link>, <iframe>, external images or fonts.`,
+  `Customer-facing text stays in the same language as the section. Write the HTML neatly indented.`,
+].join('\n');
+
 /**
- * Generate or iteratively edit a full landing-page body.
- * - generate: pass { productName, details }.
- * - edit: pass { currentHtml, currentCss, instruction } (productName optional).
+ * Generate or iteratively edit a full landing-page body, or one section.
+ * - generate: { productName, details, options }
+ * - edit page: { currentHtml, currentCss, instruction }
+ * - edit one section: { sectionHtml, instruction } → { html (the section), css (new rules) }
  * @returns {Promise<{ html: string, css: string, fields: object|null }>}
  */
-export async function generateLandingHtml({ productName = '', details = '', language = 'bn', currentHtml = '', currentCss = '', instruction = '' } = {}) {
+export async function generateLandingHtml({ productName = '', details = '', language = 'bn', currentHtml = '', currentCss = '', instruction = '', sectionHtml = '', options = {} } = {}) {
   if (!aiConfigured()) throw new AINotConfiguredError();
+  const opts = cleanBuilderOptions(options);
+
+  if (sectionHtml && instruction) {
+    const userMsg = `<section_html>\n${String(sectionHtml).slice(0, 16000)}\n</section_html>\n\nInstruction:\n${String(instruction).slice(0, 2000)}\n\nReturn the JSON now.`;
+    const text = await callModel({ system: SECTION_EDIT_SYSTEM, user: userMsg, maxTokens: 8000, requireComplete: true });
+    const data = extractJson(text);
+    return { html: typeof data?.html === 'string' ? data.html : '', css: typeof data?.css === 'string' ? data.css : '', fields: null };
+  }
+
   const editing = !!(currentHtml && instruction);
   const name = String(productName || '').trim();
   if (!editing && !name) throw new Error('Enter a product name.');
 
   const userMsg = editing
     ? `Here is the current landing page.\n\n<current_html>\n${String(currentHtml).slice(0, 24000)}\n</current_html>\n\n<current_css>\n${String(currentCss).slice(0, 12000)}\n</current_css>\n\n` +
-      `Apply this change, keeping everything else intact and keeping both fk-dyn placeholders exactly once:\n${String(instruction).slice(0, 2000)}\n\nReturn the FULL updated JSON now.`
+      `Apply this change, keeping everything else intact, keeping the <section data-fk-section> structure and keeping [checkout] exactly once:\n${String(instruction).slice(0, 2000)}\n\nReturn the FULL updated JSON now.`
     : `Product: ${name}\n` +
       (details ? `Seller notes / details: ${String(details).slice(0, 3000)}\n` : '') +
       `Build the landing page JSON now.`;
 
-  const text = await callModel({ system: builderSystemPrompt(language), user: userMsg, maxTokens: 16000, requireComplete: true });
+  const text = await callModel({ system: builderSystemPrompt(language, opts), user: userMsg, maxTokens: 16000, requireComplete: true });
   const data = extractJson(text);
   return {
     html: typeof data?.html === 'string' ? data.html : '',

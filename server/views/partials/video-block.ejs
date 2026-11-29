@@ -1,0 +1,19 @@
+<%
+  // [video] shortcode: the funnel's YouTube video (Landing page → video), as a
+  // click-to-play facade (checkout.js swaps in the player on tap).
+  const vbC = product.content || {};
+  const vbM = (vbC.videoUrl || '').match(/(?:youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/|live\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/);
+  const vbId = vbM ? vbM[1] : '';
+%>
+<% if (vbId) { %>
+<section class="fk-video-section fk-block-video" data-section="product_video">
+  <div class="fk-container">
+    <div class="fk-video-wrap shine-container">
+      <button type="button" class="yt-facade" data-yt="<%= vbId %>" aria-label="ভিডিও চালু করুন">
+        <img src="https://i.ytimg.com/vi/<%= vbId %>/hqdefault.jpg" alt="প্রোডাক্ট ভিডিও" loading="lazy" decoding="async" width="480" height="360" />
+        <span class="yt-play" aria-hidden="true"></span>
+      </button>
+    </div>
+  </div>
+</section>
+<% } %>

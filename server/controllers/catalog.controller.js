@@ -9,7 +9,7 @@ import {
 } from '../models/index.js';
 import { getDefaultProductId, getCatalog } from '../services/catalog.cache.js';
 import { isTemplate, isLayout } from '../config/templates.js';
-import { sanitizeBuilderHtml, sanitizeBuilderCss, injectDynamicBlocks } from '../utils/sanitizeBuilder.js';
+import { sanitizeBuilderHtml, sanitizeBuilderCss, injectDynamicBlocks, expandShortcodes } from '../utils/sanitizeBuilder.js';
 import { getFunnelSetting } from '../services/settings.service.js';
 import { getTrackingConfig, toPublicConfig } from '../services/tracking/config.js';
 import { storePhoneLinks } from '../services/storeInfo.js';
@@ -151,6 +151,7 @@ export async function previewBuilder(req, res, next) {
       builderHtml: sanitizeBuilderHtml(req.body?.html || ''),
       builderCss: sanitizeBuilderCss(req.body?.css || ''),
       injectDynamicBlocks,
+      expandShortcodes,
       preview: true,
     });
   } catch (err) {

@@ -16,7 +16,7 @@ import { getTrackingConfig, toPublicConfig } from '../services/tracking/config.j
 import { buildPurchaseJobs, buildMomentJobs } from '../services/tracking/index.js';
 import { extractCity } from '../services/tracking/hash.util.js';
 import { layoutView } from '../config/templates.js';
-import { injectDynamicBlocks } from '../utils/sanitizeBuilder.js';
+import { injectDynamicBlocks, expandShortcodes } from '../utils/sanitizeBuilder.js';
 import { enqueueTrackingJobs } from '../queues/tracking.queue.js';
 import { sendConfirmationSms } from '../services/sms.service.js';
 import { sendOrderNotification } from '../services/notify.service.js';
@@ -158,6 +158,7 @@ export async function renderLanding(req, res, next) {
       builderHtml: useBuilder ? product.builder.html : '',
       builderCss: useBuilder ? product.builder.css : '',
       injectDynamicBlocks,
+      expandShortcodes,
     });
   } catch (err) {
     next(err);

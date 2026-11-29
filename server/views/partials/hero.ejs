@@ -2,20 +2,28 @@
   // Hero section — 12 layouts picked per funnel in the Landing page editor
   // (content.heroStyle). "gallery" is the original slider-only hero.
   const hc = product.content || {};
-  const hStyle = hc.heroStyle || 'gallery';
+  // [hero style="…"] in the AI builder can override the editor's choice.
+  const H_STYLES = ['gallery', 'title-top', 'title-desc-top', 'full-stack', 'gallery-first', 'gallery-price', 'split', 'split-reverse', 'overlay', 'card', 'highlight', 'minimal'];
+  const hOverride = typeof heroStyleOverride !== 'undefined' && H_STYLES.includes(heroStyleOverride) ? heroStyleOverride : '';
+  // When the page already shows the gallery elsewhere, use one photo here.
+  const hNoGallery = typeof heroNoGallery !== 'undefined' && !!heroNoGallery;
+  const hStyle = hOverride || hc.heroStyle || 'gallery';
   const hOffer = offers[0] || {};
   const hBn = (n) => String(n == null ? '' : n).replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[+d]);
   const hTitle = hc.heroTitle || product.name;
   const hDesc = hc.heroDescription || hc.subheadline || '';
   const hAfter = hc.heroAfterText || '';
   const hBtn = hc.buttonText || 'এখনই অর্ডার করুন';
-  const hSingle = hc.heroImageMode === 'single' && hc.heroImage;
   const hFirstImg = hc.heroImage || (product.images && product.images[0]) || '';
+  const hSingle = (hc.heroImageMode === 'single' && hc.heroImage) || (hNoGallery && hc.heroImageMode !== 'video' && hFirstImg);
+  const hSingleSrc = hc.heroImageMode === 'single' && hc.heroImage ? hc.heroImage : hFirstImg;
   const hEsc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
   const hSrcset = (src, sizes) => { const ss = typeof imgSrcset === 'function' ? imgSrcset(src) : ''; return ss ? ` srcset="${ss}" sizes="${sizes}"` : ''; };
 %>
-<% if (hStyle === 'gallery') { %>
+<% if (hStyle === 'gallery' && !hNoGallery) { %>
   <%- include("gallery") %>
+<% } else if (hStyle === 'gallery') { %>
+  <% if (hFirstImg) { %><section class="fk-hero-v fk-hero--gallery" data-section="hero_showcase"><div class="fk-container"><div class="fk-hv-media fk-hv-single"><img src="<%= hFirstImg %>"<%- hSrcset(hFirstImg, '(max-width: 980px) 100vw, 948px') %> alt="" loading="eager" decoding="async" /></div></div></section><% } %>
 <% } else { %>
 <%
   const hVideo = hc.heroImageMode === 'video' && /^\/public\/uploads\/[\w.-]+\.(mp4|webm)$/.test(hc.heroVideo || '');
@@ -23,7 +31,7 @@
   const media = () => hVideo
     ? `<div class="fk-hv-media fk-hv-video"><video src="${hEsc(hc.heroVideo)}" ${hFirstImg ? `poster="${hEsc(hFirstImg)}"` : ''} autoplay muted loop playsinline preload="metadata" data-volume="${hVideoVol}"></video><button type="button" class="fk-hv-unmute">🔇 সাউন্ড চালু করুন</button></div>`
     : hSingle
-    ? `<div class="fk-hv-media fk-hv-single"><img src="${hEsc(hc.heroImage)}"${hSrcset(hc.heroImage, '(max-width: 980px) 100vw, 948px')} alt="" loading="eager" fetchpriority="high" decoding="sync" /></div>`
+    ? `<div class="fk-hv-media fk-hv-single"><img src="${hEsc(hSingleSrc)}"${hSrcset(hSingleSrc, '(max-width: 980px) 100vw, 948px')} alt="" loading="eager" fetchpriority="high" decoding="sync" /></div>`
     : `<div class="fk-hv-media">${include('gallery', { bare: true })}</div>`;
   const kicker = () => hc.trendingBadge ? `<span class="fk-hv-kicker">${hEsc(hc.trendingBadge)}</span>` : '';
   const title = (tag = 'h1') => `<${tag} class="fk-hv-title">${hEsc(hTitle)}</${tag}>`;

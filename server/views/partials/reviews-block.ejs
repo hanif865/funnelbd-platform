@@ -1,0 +1,17 @@
+<%
+  // [reviews] shortcode: the funnel's customer review images (Landing page → reviews).
+  const rbC = product.content || {};
+  const rbImgs = rbC.reviewImages || [];
+  const rbSrcset = (src, sizes) => { const ss = typeof imgSrcset === 'function' ? imgSrcset(src) : ''; return ss ? ` srcset="${ss}" sizes="${sizes}"` : ''; };
+%>
+<% if (rbImgs.length) { %>
+<section class="section-reviews-wrap fk-block-reviews" data-section="reviews">
+  <div class="fk-container">
+    <div class="review-grid-khalesh">
+      <% rbImgs.forEach(function(src){ %>
+        <div class="review-item"><img src="<%= src %>"<%- rbSrcset(src, '(max-width: 620px) 100vw, 300px') %> alt="কাস্টমার রিভিউ" loading="lazy" decoding="async" /></div>
+      <% }); %>
+    </div>
+  </div>
+</section>
+<% } %>

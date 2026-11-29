@@ -70,8 +70,66 @@ export function sanitizeBuilderCss(css) {
 export function injectDynamicBlocks(html, rendered = {}) {
   return String(html || '').replace(
     /<section\b[^>]*\bclass\s*=\s*"[^"]*\bfk-dyn-([a-z_]+)\b[^"]*"[^>]*>[\s\S]*?<\/section>/gi,
-    (match, key) => (Object.prototype.hasOwnProperty.call(rendered, key) ? rendered[key] : match)
+    (match, key) => {
+      if (!Object.prototype.hasOwnProperty.call(rendered, key)) return match;
+      const v = rendered[key];
+      return typeof v === 'function' ? String(v() ?? '') : v; // functions render lazily
+    }
   );
 }
 
-export default { sanitizeBuilderHtml, sanitizeBuilderCss, injectDynamicBlocks };
+/**
+ * Shortcodes merchants (and the AI) can type anywhere in builder HTML to pull
+ * live data from the funnel:
+ *   [checkout] [gallery] [hero] [hero style="split"] [reviews] [video]
+ *   [photo 2] [price] [order-button] [order-button text="এখনই কিনুন"]
+ * `blocks[name](args, state)` returns the HTML. Big blocks render at most once
+ * (duplicate ids/scripts would break the order form or the slider); a later
+ * duplicate becomes empty. A shortcode alone inside <p>…</p> drops the <p> so
+ * block-level markup isn't nested inside a paragraph.
+ */
+export const SHORTCODE_NAMES = ['checkout', 'gallery', 'hero', 'reviews', 'video', 'photo', 'price', 'order-button'];
+const ONCE = new Set(['checkout', 'gallery', 'hero', 'reviews', 'video']);
+const SHORTCODE_RE = /\[(checkout|gallery|hero|reviews|video|photo|price|order-button)((?:\s+(?:[a-z-]+\s*=\s*(?:"[^"\]]*"|'[^'\]]*'|[^\s\]]+)|\d+))*)\s*\]/gi;
+
+function parseArgs(str) {
+  const args = {};
+  const re = /([a-z-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s\]]+))|(\d+)/gi;
+  let m;
+  while ((m = re.exec(str || ''))) {
+    if (m[5]) args.n = parseInt(m[5], 10);
+    else args[m[1].toLowerCase()] = m[2] ?? m[3] ?? m[4] ?? '';
+  }
+  return args;
+}
+
+/** Shortcode names used in `html`, in order (for the editor's block badges). */
+export function findShortcodes(html) {
+  const out = [];
+  String(html || '').replace(SHORTCODE_RE, (m, name) => { out.push(name.toLowerCase()); return m; });
+  return out;
+}
+
+export function expandShortcodes(html, blocks = {}) {
+  const state = { used: new Set() };
+  const unwrapped = String(html || '').replace(
+    /<p\b[^>]*>\s*(\[(?:checkout|gallery|hero|reviews|video)\b[^\]]*\])\s*<\/p>/gi,
+    '$1'
+  );
+  return unwrapped.replace(SHORTCODE_RE, (match, rawName, argStr) => {
+    const name = rawName.toLowerCase();
+    const fn = blocks[name];
+    if (typeof fn !== 'function') return match;
+    if (ONCE.has(name)) {
+      if (state.used.has(name)) return '';
+      state.used.add(name);
+    }
+    try {
+      return String(fn(parseArgs(argStr), state) ?? '');
+    } catch {
+      return '';
+    }
+  });
+}
+
+export default { sanitizeBuilderHtml, sanitizeBuilderCss, injectDynamicBlocks, expandShortcodes, findShortcodes, SHORTCODE_NAMES };

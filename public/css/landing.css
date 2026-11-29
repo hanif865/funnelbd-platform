@@ -2290,3 +2290,9 @@ body.fk-font-solaiman { --fk-font: 'SolaimanLipi', 'Hind Siliguri', 'Noto Sans B
 .fk-sound-toggle.is-on { animation: fk-sound-pulse 2s ease-in-out infinite; }
 @keyframes fk-sound-pulse { 0%, 100% { box-shadow: 0 4px 14px rgba(15, 23, 42, .2); } 50% { box-shadow: 0 0 0 6px rgba(var(--fk-primary-rgb), .18); } }
 @media (prefers-reduced-motion: reduce) { .fk-sound-toggle.is-on { animation: none; } }
+
+/* ── Builder shortcodes ([photo N], [price]) ── */
+.fk-photo { display: block; width: 100%; max-width: 600px; height: auto; margin: 12px auto; border-radius: 10px; }
+.fk-price { display: inline-flex; align-items: baseline; gap: 8px; font-weight: 800; }
+.fk-price del { color: #64748b; font-weight: 600; font-size: .85em; }
+.fk-price b { color: #dc2626; font-size: 1.25em; }

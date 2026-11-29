@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { useAuth } from './auth.jsx';
 import { FunnelProvider } from './funnel.jsx';
@@ -19,7 +20,8 @@ import Offers from './pages/Offers.jsx';
 import OrderCall from './pages/OrderCall.jsx';
 import Settings from './pages/Settings.jsx';
 import PageEditor from './pages/PageEditor.jsx';
-import Builder from './pages/Builder.jsx';
+// The AI builder pulls in an HTML formatter — load it only when opened.
+const Builder = lazy(() => import('./pages/Builder.jsx'));
 import Dashboard from './pages/Dashboard.jsx';
 import System from './pages/System.jsx';
 
@@ -58,7 +60,7 @@ export default function App() {
         <Route path="/delivery" element={<Delivery />} />
         <Route path="/order-call" element={<OrderCall />} />
         <Route path="/page-editor" element={<PageEditor />} />
-        <Route path="/builder" element={<Builder />} />
+        <Route path="/builder" element={<Suspense fallback={<p className="muted">Loading builder…</p>}><Builder /></Suspense>} />
         <Route path="/meta-ads" element={<MetaAds />} />
         <Route path="/tracking" element={<Tracking />} />
         <Route path="/settings" element={<Settings />} />

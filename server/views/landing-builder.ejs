@@ -37,11 +37,42 @@
     // Render the live dynamic blocks to strings, then splice them into the
     // builder HTML wherever the merchant dropped an `fk-dyn-*` placeholder.
     // Keeps the order form, offers, gallery and all their tracking hooks intact.
-    const dynamic = {
-      checkout: include('partials/checkout'),
-      gallery: include('partials/gallery'),
+    // Live blocks are rendered lazily (only when the page uses them) and at
+    // most once each — the expander and the fk-dyn placeholders share `once`.
+    const once = {};
+    const block = (key, render) => () => { if (once[key]) return ''; once[key] = true; return render(); };
+    const firstOffer = offers[0] || {};
+    const imgs = product.images || [];
+    const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+    const renderGallery = block('gallery', () => include('partials/gallery'));
+    const renderCheckout = block('checkout', () => include('partials/checkout'));
+    const shortcodes = {
+      checkout: () => renderCheckout(),
+      gallery: () => renderGallery(),
+      // A hero that shows the slider counts as "the gallery"; if the gallery is
+      // already on the page, the hero uses a single photo instead.
+      hero: (a) => {
+        const hc = product.content || {};
+        const usesGallery = !once.gallery && (hc.heroImageMode || 'gallery') === 'gallery' && (a.style || hc.heroStyle || 'gallery') !== 'overlay';
+        if (usesGallery) once.gallery = true;
+        return include('partials/hero', { heroStyleOverride: a.style || '', heroNoGallery: !usesGallery });
+      },
+      reviews: () => include('partials/reviews-block'),
+      video: () => include('partials/video-block'),
+      photo: (a) => {
+        const src = imgs[Math.max(1, a.n || 1) - 1];
+        if (!src) return '';
+        const ss = typeof imgSrcset === 'function' ? imgSrcset(src) : '';
+        return `<img class="fk-photo" src="${esc(src)}"${ss ? ` srcset="${ss}" sizes="(max-width: 980px) 100vw, 948px"` : ''} alt="${esc(product.name)}" loading="lazy" decoding="async" />`;
+      },
+      price: () => firstOffer.price
+        ? `<span class="fk-price">${firstOffer.comparePrice ? `<del>${toBn(firstOffer.comparePrice)}৳</del> ` : ''}<b>${toBn(firstOffer.price)}৳</b></span>`
+        : '',
+      'order-button': (a) => `<a href="#checkout" class="fk-hv-btn js-scroll-checkout"><i class="fa-solid fa-cart-shopping"></i> ${esc(a.text || c.buttonText || 'এখনই অর্ডার করুন')}</a>`,
     };
-    const bodyHtml = injectDynamicBlocks(builderHtml, dynamic);
+    // Old fk-dyn placeholders first (checkout/gallery), then shortcodes.
+    let bodyHtml = injectDynamicBlocks(builderHtml, { checkout: renderCheckout, gallery: renderGallery });
+    bodyHtml = typeof expandShortcodes === 'function' ? expandShortcodes(bodyHtml, shortcodes) : bodyHtml;
   %>
 
   <!-- ── Builder-authored page body (dynamic blocks already injected) ── -->
