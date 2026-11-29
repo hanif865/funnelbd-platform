@@ -9,8 +9,14 @@
       Fonts connections. Preload the two Bengali weights used most (body 400,
       headings 700) so text swaps to the real font quickly. Icons are an inline
       SVG subset in landing.css (no Font Awesome CDN). %>
+  <% const fkFont = (product.content && product.content.fontFamily) === 'solaiman' ? 'solaiman' : 'hind'; %>
+  <% if (fkFont === 'solaiman') { %>
+  <link rel="preload" href="/public/fonts/solaimanlipi-400.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="/public/fonts/solaimanlipi-700.woff2" as="font" type="font/woff2" crossorigin />
+  <% } else { %>
   <link rel="preload" href="/public/fonts/hind-siliguri-v14-bengali-400.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/public/fonts/hind-siliguri-v14-bengali-700.woff2" as="font" type="font/woff2" crossorigin />
+  <% } %>
   <% if (typeof inlineCss !== 'undefined' && inlineCss) { %>
     <%# Production: styles are inlined so the stylesheet isn't render-blocking. %>
     <style><%- inlineCss %></style>
@@ -19,7 +25,7 @@
   <% } %>
   <% if (product.images && product.images[0]) { %><link rel="preload" as="image" href="<%= product.images[0] %>" fetchpriority="high" /><% } %>
 </head>
-<body class="khaleshaat-theme fk-theme-<%= (product.template || 'classic') %> fk-layout-spotlight">
+<body class="khaleshaat-theme fk-font-<%= fkFont %> fk-theme-<%= (product.template || 'classic') %> fk-layout-spotlight">
   <%
     const storeInfo = (settings && settings.storeInfo) || {};
     const hasImages = product.images && product.images.length;
@@ -46,7 +52,7 @@
   </div>
 
   <!-- ── 1B. PRODUCT IMAGE SHOWCASE (moved above the checkout form) ── -->
-  <%- include("partials/gallery") %>
+  <%- include("partials/hero") %>
 
   <!-- Trust strip: quick reasons to trust/buy, right above the form -->
   <div class="fk-trust-strip-wrap">
@@ -385,6 +391,7 @@
     window.__TRACKING__ = <%- JSON.stringify(tracking) %>;
   </script>
   <script src="/public/js/tracker.js?v=<%= assetVersion %>" defer></script>
+  <%- include("partials/bg-audio") %>
   <script src="/public/js/checkout.js?v=<%= assetVersion %>" defer></script>
 </body>
 </html>

@@ -85,7 +85,7 @@ import {
   updatePlatformAi,
   testPlatformAi,
 } from '../controllers/superadmin.controller.js';
-import { handleUpload, handleAudioUpload } from '../controllers/upload.controller.js';
+import { handleUpload, handleAudioUpload, handleVideoUpload } from '../controllers/upload.controller.js';
 import { listMedia, updateMedia, deleteMedia } from '../controllers/media.controller.js';
 import { signup, checkSubdomain } from '../controllers/signup.controller.js';
 import { aiStatus, generateLanding, generateLandingHtml } from '../controllers/ai.controller.js';
@@ -245,6 +245,7 @@ router.delete('/users/:id', requireAdmin, requireRole('admin'), deleteUser);
 // ── Image upload ─────────────────────────────────────
 router.post('/upload', requireAdmin, requireRole('admin'), handleUpload);
 router.post('/upload/audio', requireAdmin, requireRole('admin'), handleAudioUpload);
+router.post('/upload/video', requireAdmin, requireRole('admin'), handleVideoUpload);
 
 // ── Media library (upload = POST /upload) ────────────
 router.get('/media', requireAdmin, requireRole('admin'), listMedia);

@@ -71,3 +71,24 @@ export const LANDING_LAYOUTS = [
   { key: 'classic',   label: 'Checkout first', desc: 'Order form at the top (fast buyers)' },
   { key: 'spotlight', label: 'Content first',  desc: 'Product story & benefits, then the order form' },
 ];
+
+/**
+ * Hero section layouts (server: views/partials/hero.ejs). `blocks` drives the
+ * little preview in the editor: k = badge, t = headline, d = description,
+ * i = image/gallery, a = extra text, p = price, c = order button,
+ * h = highlight band, K = coloured headline card.
+ */
+export const HERO_STYLES = [
+  { key: 'gallery', label: 'Gallery only', blocks: ['i'] },
+  { key: 'title-top', label: 'Headline → image', blocks: ['t', 'i'] },
+  { key: 'title-desc-top', label: 'Headline + description → image', blocks: ['t', 'd', 'i'] },
+  { key: 'full-stack', label: 'Badge, headline, text → image → price + button', blocks: ['k', 't', 'd', 'i', 'a', 'p', 'c'] },
+  { key: 'gallery-first', label: 'Image → headline + text', blocks: ['i', 't', 'd', 'a'] },
+  { key: 'gallery-price', label: 'Image → headline, price + button', blocks: ['i', 't', 'd', 'p', 'c'] },
+  { key: 'split', label: 'Image left, text right', split: 'left' },
+  { key: 'split-reverse', label: 'Text left, image right', split: 'right' },
+  { key: 'overlay', label: 'Headline on top of the image', overlay: true },
+  { key: 'card', label: 'Coloured headline card → image', blocks: ['K', 'i', 'a'] },
+  { key: 'highlight', label: 'Highlight band → headline → image → text', blocks: ['h', 't', 'i', 'd', 'a'] },
+  { key: 'minimal', label: 'Minimal: headline, text, image, button', blocks: ['t', 'd', 'i', 'a', 'c'] },
+];

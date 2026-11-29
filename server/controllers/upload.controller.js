@@ -116,4 +116,43 @@ export function handleAudioUpload(req, res, next) {
   });
 }
 
-export default { handleUpload, handleAudioUpload };
+// ─── Hero video (landing page) ───────────────────────────
+// 15MB keeps it under nginx's client_max_body_size (16m) and fast on mobile.
+const MAX_VIDEO_MB = 15;
+const videoUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: MAX_VIDEO_MB * 1024 * 1024 },
+}).single('video');
+
+/** MP4 (ISO-BMFF "ftyp", not an audio-only M4A) or WebM, by file bytes. */
+export function detectVideoExt(b) {
+  if (!b || b.length < 12) return '';
+  if (b.toString('latin1', 4, 8) === 'ftyp') {
+    const brand = b.toString('latin1', 8, 12);
+    return /^M4A|^M4B/.test(brand) ? '' : 'mp4';
+  }
+  if (b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3) return 'webm';
+  return '';
+}
+
+/** POST /api/admin/upload/video (multipart, field "video") → { url, bytes }. */
+export function handleVideoUpload(req, res, next) {
+  videoUpload(req, res, async (err) => {
+    if (err) {
+      const msg = err.code === 'LIMIT_FILE_SIZE' ? `Video cannot be larger than ${MAX_VIDEO_MB}MB — shorten or compress it.` : err.message;
+      return res.status(400).json({ error: msg });
+    }
+    if (!req.file) return res.status(400).json({ error: 'No file received.' });
+    const ext = detectVideoExt(req.file.buffer);
+    if (!ext) return res.status(400).json({ error: 'Use an MP4 or WebM video file.' });
+    try {
+      const filename = `${Date.now()}-${nanoid(8)}.${ext}`;
+      await fs.writeFile(path.join(UPLOAD_DIR, filename), req.file.buffer);
+      res.status(201).json({ ok: true, url: `/public/uploads/${filename}`, bytes: req.file.size });
+    } catch (e) {
+      next(e);
+    }
+  });
+}
+
+export default { handleUpload, handleAudioUpload, handleVideoUpload };

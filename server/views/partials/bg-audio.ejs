@@ -1,0 +1,14 @@
+<%
+  // Background sound for the landing page (admin: Landing page → Background sound).
+  // Browsers block sound until the visitor interacts, so checkout.js starts it
+  // on the first tap/click/key press, at the admin's volume.
+  const ba = (product && product.content) || {};
+  const baOn = ba.bgAudioEnabled && /^\/public\/uploads\/[\w.-]+\.(mp3|m4a|ogg)$/.test(ba.bgAudioUrl || '');
+  const baVol = Math.max(0, Math.min(100, Number(ba.bgAudioVolume == null ? 30 : ba.bgAudioVolume)));
+%>
+<% if (baOn) { %>
+  <audio id="fk-bg-audio" src="<%= ba.bgAudioUrl %>" preload="none" <%= ba.bgAudioLoop === false ? '' : 'loop' %> data-volume="<%= baVol %>"></audio>
+  <button type="button" id="fk-sound-toggle" class="fk-sound-toggle" aria-label="সাউন্ড চালু/বন্ধ" aria-pressed="false">
+    <span class="fk-sound-on">🔊</span><span class="fk-sound-off">🔇</span>
+  </button>
+<% } %>

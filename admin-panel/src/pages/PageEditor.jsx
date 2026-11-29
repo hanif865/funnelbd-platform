@@ -5,7 +5,8 @@ import { useFunnelApi, useFunnel } from '../funnel.jsx';
 import { Notice } from '../components/ui.jsx';
 import Icon from '../components/Icon.jsx';
 import ImageUploader from '../components/ImageUploader.jsx';
-import { LANDING_TEMPLATES, LANDING_LAYOUTS } from '../constants.js';
+import FileUploader from '../components/FileUploader.jsx';
+import { LANDING_TEMPLATES, LANDING_LAYOUTS, HERO_STYLES } from '../constants.js';
 
 async function uploadImage(file) {
   const fd = new FormData();
@@ -305,6 +306,120 @@ export default function PageEditor() {
         </div>
       </div>
 
+      {/* ── 2b. Hero section layout ── */}
+      <div className="card">
+        <h3>Hero section layout</h3>
+        <p className="muted" style={{ marginTop: 0, fontSize: '0.88rem' }}>
+          The first section under the top bar. Pick how the headline, text and image are arranged.
+        </p>
+        <div className="hero-style-grid">
+          {HERO_STYLES.map((h) => {
+            const active = (p.content.heroStyle || 'gallery') === h.key;
+            return (
+              <button type="button" key={h.key} className={'hero-style' + (active ? ' is-active' : '')} onClick={() => setContent({ heroStyle: h.key })} title={h.label}>
+                <HeroMini style={h} />
+                <span className="hero-style-label">{h.label}{active && ' ✓'}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {(p.content.heroStyle || 'gallery') !== 'gallery' && (
+          <>
+            <div className="fld" style={{ marginTop: 14 }}>
+              <label>Headline</label>
+              <input value={p.content.heroTitle || ''} onChange={(e) => setContent({ heroTitle: e.target.value })} placeholder={p.name || 'Leave empty to use the product name'} />
+            </div>
+            <div className="fld">
+              <label>Short description</label>
+              <textarea rows={2} value={p.content.heroDescription || ''} onChange={(e) => setContent({ heroDescription: e.target.value })} placeholder={p.content.subheadline || 'One or two lines under the headline'} />
+            </div>
+            <div className="fld">
+              <label>More text after the image (optional)</label>
+              <textarea rows={2} value={p.content.heroAfterText || ''} onChange={(e) => setContent({ heroAfterText: e.target.value })} placeholder="e.g. সারাদেশে ক্যাশ অন ডেলিভারি, হাতে পেয়ে টাকা দিন" />
+            </div>
+            <div className="fld">
+              <label>Image</label>
+              <div className="seg hero-img-mode">
+                <button type="button" className={(p.content.heroImageMode || 'gallery') === 'gallery' ? 'is-active' : ''} onClick={() => setContent({ heroImageMode: 'gallery' })}>Gallery slider</button>
+                <button type="button" className={p.content.heroImageMode === 'single' ? 'is-active' : ''} onClick={() => setContent({ heroImageMode: 'single' })}>One separate image</button>
+                <button type="button" className={p.content.heroImageMode === 'video' ? 'is-active' : ''} onClick={() => setContent({ heroImageMode: 'video' })}>Video</button>
+              </div>
+              {p.content.heroImageMode === 'video' && (
+                <div style={{ marginTop: 8 }}>
+                  <FileUploader
+                    kind="video"
+                    value={p.content.heroVideo}
+                    volume={p.content.heroVideoVolume ?? 80}
+                    onChange={(url) => setContent({ heroVideo: url })}
+                    hint="MP4 or WebM, up to 15MB (keep it short — 10–30s). It plays automatically without sound; visitors can tap “সাউন্ড চালু করুন”."
+                  />
+                  <VolumeSlider label="Video sound volume (when the visitor turns sound on)" value={p.content.heroVideoVolume ?? 80} onChange={(v) => setContent({ heroVideoVolume: v })} />
+                </div>
+              )}
+              {(p.content.heroImageMode === 'single' || p.content.heroStyle === 'overlay') && (
+                <div style={{ marginTop: 8 }}>
+                  <ImageUploader value={p.content.heroImage} onChange={(url) => setContent({ heroImage: url })} />
+                  <p className="muted" style={{ fontSize: '.8rem', margin: '4px 0 0' }}>
+                    {p.content.heroStyle === 'overlay' ? 'The overlay layout uses this image (or the first gallery image if empty).' : 'Shown instead of the gallery slider.'}
+                  </p>
+                </div>
+              )}
+            </div>
+          </>
+        )}
+        <label style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 10 }}>
+          <input type="checkbox" checked={p.content.galleryAutoplay !== false} onChange={(e) => setContent({ galleryAutoplay: e.target.checked })} />
+          Auto-play the gallery slider
+        </label>
+      </div>
+
+      {/* ── Font ── */}
+      <div className="card">
+        <h3>Font</h3>
+        <p className="muted" style={{ marginTop: 0, fontSize: '0.88rem' }}>The Bangla font used on this landing page.</p>
+        <div className="font-pick">
+          {[
+            { key: 'hind', label: 'Hind Siliguri', cls: 'font-hind' },
+            { key: 'solaiman', label: 'SolaimanLipi', cls: 'font-solaiman' },
+          ].map((f) => {
+            const active = (p.content.fontFamily || 'hind') === f.key;
+            return (
+              <button type="button" key={f.key} className={'font-card' + (active ? ' is-active' : '')} onClick={() => setContent({ fontFamily: f.key })}>
+                <span className={'font-sample ' + f.cls}>অর্ডার করুন — ১০০% অরিজিনাল পণ্য</span>
+                <b>{f.label}{active && ' ✓'}</b>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* ── Background sound ── */}
+      <div className="card">
+        <h3>Background sound</h3>
+        <p className="muted" style={{ marginTop: 0, fontSize: '0.88rem' }}>
+          Music or a voice that plays while people browse the page. Browsers only allow sound after the visitor’s first tap,
+          so it starts then. Visitors get a small 🔊 button to turn it off.
+        </p>
+        <label style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 10 }}>
+          <input type="checkbox" checked={!!p.content.bgAudioEnabled} onChange={(e) => setContent({ bgAudioEnabled: e.target.checked })} />
+          Play background sound on this page
+        </label>
+        <FileUploader
+          kind="audio"
+          value={p.content.bgAudioUrl}
+          volume={p.content.bgAudioVolume ?? 30}
+          onChange={(url) => setContent({ bgAudioUrl: url })}
+          hint="MP3, M4A or OGG, up to 10MB. Short loops work best."
+        />
+        <VolumeSlider label="Volume" value={p.content.bgAudioVolume ?? 30} onChange={(v) => setContent({ bgAudioVolume: v })} />
+        <label style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 8 }}>
+          <input type="checkbox" checked={p.content.bgAudioLoop !== false} onChange={(e) => setContent({ bgAudioLoop: e.target.checked })} />
+          Repeat (loop)
+        </label>
+        {p.content.bgAudioEnabled && !p.content.bgAudioUrl && <p className="err" style={{ margin: '6px 0 0' }}>Upload a sound file — nothing will play until you do.</p>}
+      </div>
+
       {/* ── 3. Product hero showcase & slider ── */}
       <div className="card">
         <h3>3. Product hero showcase &amp; gallery slider</h3>
@@ -549,6 +664,47 @@ function AiModal({ initialName, onClose, onApply }) {
           </div>
         )}
         <div className="save-bar"><button className="btn-primary" onClick={generate} disabled={busy}>{busy ? 'Generating…' : '✨ Generate'}</button></div>
+      </div>
+    </div>
+  );
+}
+
+/** Tiny schematic of a hero layout for the picker. */
+function HeroMini({ style }) {
+  const B = ({ k }) => <span className={'hm hm-' + k} />;
+  if (style.split) {
+    return (
+      <span className={'hero-mini hero-mini-split' + (style.split === 'right' ? ' rev' : '')}>
+        <span className="hm hm-i" />
+        <span className="hero-mini-col"><B k="t" /><B k="d" /><B k="p" /><B k="c" /></span>
+      </span>
+    );
+  }
+  if (style.overlay) {
+    return (
+      <span className="hero-mini">
+        <span className="hm hm-i hm-overlay"><span className="hm hm-t light" /><span className="hm hm-c" /></span>
+      </span>
+    );
+  }
+  return <span className="hero-mini">{style.blocks.map((k, i) => <B key={i} k={k} />)}</span>;
+}
+
+/** 0–100 volume slider with quick presets. */
+function VolumeSlider({ label, value, onChange }) {
+  const v = Math.max(0, Math.min(100, Number(value) || 0));
+  return (
+    <div className="fld vol-fld">
+      <label>{label}: <b>{v}%</b> <span className="muted">({v === 0 ? 'silent' : v <= 25 ? 'very soft' : v <= 50 ? 'soft' : v <= 75 ? 'medium' : 'loud'})</span></label>
+      <div className="vol-row">
+        <span aria-hidden="true">🔈</span>
+        <input type="range" min="0" max="100" step="5" value={v} onChange={(e) => onChange(Number(e.target.value))} />
+        <span aria-hidden="true">🔊</span>
+      </div>
+      <div className="vol-presets">
+        {[[15, 'Very soft'], [35, 'Soft'], [60, 'Medium'], [90, 'Loud']].map(([n, l]) => (
+          <button type="button" key={n} className={'btn-ghost sm' + (v === n ? ' is-active' : '')} onClick={() => onChange(n)}>{l}</button>
+        ))}
       </div>
     </div>
   );

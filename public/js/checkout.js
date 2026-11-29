@@ -171,11 +171,85 @@
     }
 
     wireGallery();
+    wireMedia();
     wireExitIntentModal();
 
     var qtyInput = document.getElementById('qty');
     if (qtyInput) qtyInput.value = toBn(state.qty);
     recompute();
+  }
+
+  // ── Background sound + hero video sound ──
+  // Browsers refuse to play sound before the visitor interacts with the page,
+  // so the background track starts on the first tap / click / key press, at
+  // the volume the admin chose. The floating button mutes/unmutes it (the
+  // choice is remembered for this visit). Hero videos autoplay muted; the
+  // "sound on" button unmutes them at the admin's video volume.
+  var bgAudio = null;
+  function pauseBgAudio() { if (bgAudio) bgAudio.pause(); }
+  window.fkPauseBgAudio = pauseBgAudio;
+
+  function wireMedia() {
+    bgAudio = document.getElementById('fk-bg-audio');
+    var toggle = document.getElementById('fk-sound-toggle');
+    var muted = false;
+    try { muted = sessionStorage.getItem('fk_sound_muted') === '1'; } catch (e) {}
+
+    function setUi(on) {
+      if (!toggle) return;
+      toggle.classList.toggle('is-on', on);
+      toggle.setAttribute('aria-pressed', on ? 'true' : 'false');
+    }
+    function playBg() {
+      if (!bgAudio || muted) return;
+      bgAudio.volume = Math.max(0, Math.min(1, (parseInt(bgAudio.getAttribute('data-volume'), 10) || 0) / 100));
+      var p = bgAudio.play();
+      if (p && p.then) p.then(function () { setUi(true); }).catch(function () { setUi(false); });
+      else setUi(true);
+    }
+    if (bgAudio) {
+      setUi(false);
+      var events = ['pointerdown', 'touchstart', 'keydown'];
+      var first = function (e) {
+        // A first tap on the sound button itself is handled by its click handler.
+        if (toggle && e && e.target && toggle.contains(e.target)) return;
+        events.forEach(function (ev) { document.removeEventListener(ev, first, true); });
+        playBg();
+      };
+      events.forEach(function (ev) { document.addEventListener(ev, first, { capture: true, passive: true }); });
+      playBg(); // works where the browser allows it; otherwise waits for the first tap
+      if (toggle) {
+        toggle.addEventListener('click', function (e) {
+          e.stopPropagation();
+          muted = !bgAudio.paused;
+          try { sessionStorage.setItem('fk_sound_muted', muted ? '1' : '0'); } catch (err) {}
+          if (muted) { bgAudio.pause(); setUi(false); } else { playBg(); }
+        });
+      }
+      document.addEventListener('visibilitychange', function () {
+        if (document.hidden) bgAudio.pause();
+        else if (!muted && toggle && toggle.classList.contains('is-on')) playBg();
+      });
+    }
+
+    document.querySelectorAll('.fk-hv-video').forEach(function (box) {
+      var v = box.querySelector('video');
+      var btn = box.querySelector('.fk-hv-unmute');
+      if (!v || !btn) return;
+      btn.addEventListener('click', function (e) {
+        e.stopPropagation();
+        if (v.muted) {
+          v.muted = false;
+          v.volume = Math.max(0, Math.min(1, (parseInt(v.getAttribute('data-volume'), 10) || 0) / 100));
+          v.play().catch(function () {});
+          pauseBgAudio(); // one sound at a time
+          btn.textContent = '🔊 সাউন্ড বন্ধ করুন';
+        } else {
+          v.muted = true;
+          btn.textContent = '🔇 সাউন্ড চালু করুন';
+        }
+      });
+    });
   }
 
   // ── Gallery: thumbnails + prev/next arrows switch the main image ──
@@ -189,13 +263,48 @@
       mains.forEach(function (m, i) { m.classList.toggle('active', i === cur); });
       thumbs.forEach(function (t, i) { t.classList.toggle('active', i === cur); });
     }
-    thumbs.forEach(function (t) {
-      t.addEventListener('click', function () { show(parseInt(t.getAttribute('data-idx'), 10) || 0); });
-    });
     var prev = document.querySelector('.gnav.prev');
     var next = document.querySelector('.gnav.next');
-    if (prev) prev.addEventListener('click', function () { show(cur - 1); });
-    if (next) next.addEventListener('click', function () { show(cur + 1); });
+
+    // Autoplay: next slide every 3.5s; pauses while the visitor hovers/touches
+    // the gallery or the tab is hidden, and restarts after a manual change.
+    var wrap = document.getElementById('gallery');
+    var auto = !wrap || wrap.getAttribute('data-autoplay') !== '0';
+    var timer = null;
+    var paused = false;
+    function stop() { clearInterval(timer); timer = null; }
+    function start() {
+      stop();
+      if (!auto || paused || document.hidden) return;
+      timer = setInterval(function () { show(cur + 1); }, 3500);
+    }
+    function manual(idx) { show(idx); start(); }
+
+    thumbs.forEach(function (t) {
+      t.addEventListener('click', function () { manual(parseInt(t.getAttribute('data-idx'), 10) || 0); });
+    });
+    if (prev) prev.addEventListener('click', function () { manual(cur - 1); });
+    if (next) next.addEventListener('click', function () { manual(cur + 1); });
+
+    // Swipe on touch screens.
+    var frame = document.querySelector('.gallery-main');
+    var x0 = null;
+    if (frame) {
+      frame.addEventListener('touchstart', function (e) { x0 = e.touches[0].clientX; paused = true; stop(); }, { passive: true });
+      frame.addEventListener('touchend', function (e) {
+        if (x0 != null) {
+          var dx = e.changedTouches[0].clientX - x0;
+          if (Math.abs(dx) > 40) show(cur + (dx < 0 ? 1 : -1));
+        }
+        x0 = null; paused = false; start();
+      }, { passive: true });
+    }
+    if (wrap) {
+      wrap.addEventListener('mouseenter', function () { paused = true; stop(); });
+      wrap.addEventListener('mouseleave', function () { paused = false; start(); });
+    }
+    document.addEventListener('visibilitychange', start);
+    start();
   }
 
   // ── Incomplete-order capture: debounced draft POST as the user types ──
@@ -431,6 +540,7 @@
   }
 
   function showOrderCall(call, data) {
+    pauseBgAudio(); // the call voice plays alone
     var audio = new Audio();
     audio.preload = 'auto';
     audio.src = call.audioUrl;

@@ -8,10 +8,12 @@
   const contactAt = (i) => (storePhones.length ? storePhones[i % storePhones.length] : null);
   const srcsetAttr = (src, sizes) => { const ss = typeof imgSrcset === 'function' ? imgSrcset(src) : ''; return ss ? ` srcset="${ss}" sizes="${sizes}"` : ''; };
 %>
+<% if (!locals.bare) { %>
   <section class="fk-hero-section fk-hero-top py-6" data-section="hero_showcase">
     <div class="fk-container">
+<% } %>
       <!-- Image Slider Frame -->
-      <div class="fk-hero-slider-wrap shine-container" id="gallery">
+      <div class="fk-hero-slider-wrap shine-container" id="gallery" data-autoplay="<%= c.galleryAutoplay === false ? 0 : 1 %>">
         <div class="fk-hero-badges">
           <% if (c.heroBadge1) { %>
             <span class="fk-hero-badge fk-hero-badge-primary anim-float">
@@ -51,5 +53,7 @@
           </div>
         <% } %>
       </div>
+<% if (!locals.bare) { %>
     </div>
   </section>
+<% } %>

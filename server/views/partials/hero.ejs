@@ -1,0 +1,81 @@
+<%
+  // Hero section — 12 layouts picked per funnel in the Landing page editor
+  // (content.heroStyle). "gallery" is the original slider-only hero.
+  const hc = product.content || {};
+  const hStyle = hc.heroStyle || 'gallery';
+  const hOffer = offers[0] || {};
+  const hBn = (n) => String(n == null ? '' : n).replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[+d]);
+  const hTitle = hc.heroTitle || product.name;
+  const hDesc = hc.heroDescription || hc.subheadline || '';
+  const hAfter = hc.heroAfterText || '';
+  const hBtn = hc.buttonText || 'এখনই অর্ডার করুন';
+  const hSingle = hc.heroImageMode === 'single' && hc.heroImage;
+  const hFirstImg = hc.heroImage || (product.images && product.images[0]) || '';
+  const hEsc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+  const hSrcset = (src, sizes) => { const ss = typeof imgSrcset === 'function' ? imgSrcset(src) : ''; return ss ? ` srcset="${ss}" sizes="${sizes}"` : ''; };
+%>
+<% if (hStyle === 'gallery') { %>
+  <%- include("gallery") %>
+<% } else { %>
+<%
+  const hVideo = hc.heroImageMode === 'video' && /^\/public\/uploads\/[\w.-]+\.(mp4|webm)$/.test(hc.heroVideo || '');
+  const hVideoVol = Math.max(0, Math.min(100, Number(hc.heroVideoVolume == null ? 80 : hc.heroVideoVolume)));
+  const media = () => hVideo
+    ? `<div class="fk-hv-media fk-hv-video"><video src="${hEsc(hc.heroVideo)}" ${hFirstImg ? `poster="${hEsc(hFirstImg)}"` : ''} autoplay muted loop playsinline preload="metadata" data-volume="${hVideoVol}"></video><button type="button" class="fk-hv-unmute">🔇 সাউন্ড চালু করুন</button></div>`
+    : hSingle
+    ? `<div class="fk-hv-media fk-hv-single"><img src="${hEsc(hc.heroImage)}"${hSrcset(hc.heroImage, '(max-width: 980px) 100vw, 948px')} alt="" loading="eager" fetchpriority="high" decoding="sync" /></div>`
+    : `<div class="fk-hv-media">${include('gallery', { bare: true })}</div>`;
+  const kicker = () => hc.trendingBadge ? `<span class="fk-hv-kicker">${hEsc(hc.trendingBadge)}</span>` : '';
+  const title = (tag = 'h1') => `<${tag} class="fk-hv-title">${hEsc(hTitle)}</${tag}>`;
+  const desc = () => hDesc ? `<p class="fk-hv-desc">${hEsc(hDesc)}</p>` : '';
+  const after = () => hAfter ? `<p class="fk-hv-after">${hEsc(hAfter)}</p>` : '';
+  const highlight = () => hc.heroHighlight ? `<div class="fk-hv-band"><span>${hEsc(hc.heroHighlight)}</span></div>` : '';
+  const price = () => hOffer.price ? `<div class="fk-hv-price">${hOffer.comparePrice ? `<del>${hBn(hOffer.comparePrice)}৳</del>` : ''}<b>${hBn(hOffer.price)}৳</b></div>` : '';
+  const cta = () => `<a href="#checkout" class="fk-hv-btn js-scroll-checkout"><i class="fa-solid fa-cart-shopping"></i> ${hEsc(hBtn)}</a>`;
+%>
+  <section class="fk-hero-v fk-hero--<%= hStyle %>" data-section="hero_showcase">
+    <div class="fk-container">
+    <% if (hStyle === 'title-top') { %>
+      <div class="fk-hv-text"><%- title() %></div>
+      <%- media() %>
+    <% } else if (hStyle === 'title-desc-top') { %>
+      <div class="fk-hv-text"><%- title() %><%- desc() %></div>
+      <%- media() %>
+    <% } else if (hStyle === 'full-stack') { %>
+      <div class="fk-hv-text"><%- kicker() %><%- title() %><%- desc() %></div>
+      <%- media() %>
+      <div class="fk-hv-text"><%- after() %><%- price() %><%- cta() %></div>
+    <% } else if (hStyle === 'gallery-first') { %>
+      <%- media() %>
+      <div class="fk-hv-text"><%- title('h2') %><%- desc() %><%- after() %></div>
+    <% } else if (hStyle === 'gallery-price') { %>
+      <%- media() %>
+      <div class="fk-hv-text"><%- title('h2') %><%- desc() %><%- price() %><%- cta() %></div>
+    <% } else if (hStyle === 'split' || hStyle === 'split-reverse') { %>
+      <div class="fk-hv-split">
+        <%- media() %>
+        <div class="fk-hv-text"><%- kicker() %><%- title() %><%- desc() %><%- after() %><%- price() %><%- cta() %></div>
+      </div>
+    <% } else if (hStyle === 'overlay') { %>
+      <div class="fk-hv-overlay">
+        <% if (hFirstImg) { %><img src="<%= hFirstImg %>"<%- hSrcset(hFirstImg, '(max-width: 980px) 100vw, 948px') %> alt="" loading="eager" fetchpriority="high" decoding="sync" /><% } %>
+        <div class="fk-hv-overlay-text"><%- kicker() %><%- title() %><%- desc() %><%- cta() %></div>
+      </div>
+      <% if (hAfter) { %><div class="fk-hv-text"><%- after() %></div><% } %>
+    <% } else if (hStyle === 'card') { %>
+      <div class="fk-hv-card"><%- kicker() %><%- title() %><%- desc() %></div>
+      <%- media() %>
+      <% if (hAfter) { %><div class="fk-hv-text"><%- after() %></div><% } %>
+    <% } else if (hStyle === 'highlight') { %>
+      <%- highlight() %>
+      <div class="fk-hv-text"><%- title() %></div>
+      <%- media() %>
+      <div class="fk-hv-text"><%- desc() %><%- after() %></div>
+    <% } else { /* minimal */ %>
+      <div class="fk-hv-text"><%- title() %><%- desc() %></div>
+      <%- media() %>
+      <div class="fk-hv-text"><%- after() %><%- cta() %></div>
+    <% } %>
+    </div>
+  </section>
+<% } %>

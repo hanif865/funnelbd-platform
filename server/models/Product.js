@@ -32,6 +32,24 @@ const productSchema = new mongoose.Schema(
       infoBar: { type: String, default: '' },           // black bar (size/color info)
       reviewsTitle: { type: String, default: 'সম্মানিত গ্রাহকদের মতামত' },
       reviewImages: { type: [String], default: [] },
+      // Hero section layout (partials/hero.ejs). 'gallery' = original slider only.
+      heroStyle: { type: String, default: 'gallery' },
+      heroImageMode: { type: String, enum: ['gallery', 'single', 'video'], default: 'gallery' },
+      heroVideo: { type: String, default: '' },        // MP4/WebM, plays muted on loop (heroImageMode = video)
+      heroVideoVolume: { type: Number, default: 80, min: 0, max: 100 }, // when the visitor taps "sound on"
+      heroImage: { type: String, default: '' },        // used when heroImageMode = single (and by "overlay")
+      heroTitle: { type: String, default: '' },        // falls back to product.name
+      heroDescription: { type: String, default: '' },  // falls back to subheadline
+      heroAfterText: { type: String, default: '' },    // extra text after the image
+      galleryAutoplay: { type: Boolean, default: true },
+      // Landing font: 'hind' (Hind Siliguri) or 'solaiman' (SolaimanLipi).
+      fontFamily: { type: String, enum: ['hind', 'solaiman'], default: 'hind' },
+      // Background sound (starts on the visitor's first tap — browsers block
+      // sound before that). Volume 0-100 set by the admin.
+      bgAudioEnabled: { type: Boolean, default: false },
+      bgAudioUrl: { type: String, default: '' },
+      bgAudioVolume: { type: Number, default: 30, min: 0, max: 100 },
+      bgAudioLoop: { type: Boolean, default: true },
     },
     // Drag-and-drop landing builder (Phase 1). When `enabled` and `html` is set,
     // the landing route renders the builder output (landing-builder.ejs) instead

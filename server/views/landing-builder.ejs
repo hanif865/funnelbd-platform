@@ -7,8 +7,14 @@
   <meta name="description" content="<%= (product.description || product.name).replace(/<[^>]+>/g,' ').slice(0,150) %>" />
   <%# Same self-hosted font + stylesheet as the fixed layouts so the live
       checkout/gallery partials (which use landing.css classes) look right. %>
+  <% const fkFont = (product.content && product.content.fontFamily) === 'solaiman' ? 'solaiman' : 'hind'; %>
+  <% if (fkFont === 'solaiman') { %>
+  <link rel="preload" href="/public/fonts/solaimanlipi-400.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="/public/fonts/solaimanlipi-700.woff2" as="font" type="font/woff2" crossorigin />
+  <% } else { %>
   <link rel="preload" href="/public/fonts/hind-siliguri-v14-bengali-400.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/public/fonts/hind-siliguri-v14-bengali-700.woff2" as="font" type="font/woff2" crossorigin />
+  <% } %>
   <% if (typeof inlineCss !== 'undefined' && inlineCss) { %>
     <style><%- inlineCss %></style>
   <% } else { %>
@@ -22,7 +28,7 @@
     <style id="fk-builder-css"><%- builderCss %></style>
   <% } %>
 </head>
-<body class="khaleshaat-theme fk-builder-page fk-theme-<%= (product.template || 'classic') %>">
+<body class="khaleshaat-theme fk-font-<%= fkFont %> fk-builder-page fk-theme-<%= (product.template || 'classic') %>">
   <%
     const storeInfo = (settings && settings.storeInfo) || {};
     const c = product.content || {};
@@ -136,6 +142,7 @@
     window.__TRACKING__ = <%- JSON.stringify(tracking) %>;
   </script>
   <script src="/public/js/tracker.js?v=<%= assetVersion %>" defer></script>
+  <%- include("partials/bg-audio") %>
   <script src="/public/js/checkout.js?v=<%= assetVersion %>" defer></script>
   <% } %>
 </body>
