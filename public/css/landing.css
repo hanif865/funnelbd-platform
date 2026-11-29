@@ -2489,3 +2489,7 @@ h3.fkb-title { font-size: 21px; }
   .fkb-fs-l :is(p, li, td, th, summary, blockquote, .fkb-hero-sub, .fkb-text) { font-size: 17.5px; }
   .fkb-align-right .fkb-hero-split .fkb-hero-text { align-items: center; }
 }
+
+/* Free-delivery return notice (above the order button) */
+.fk-free-return-note { margin: 10px 0; padding: 10px 12px; border-radius: 10px; background: #fffbeb; border: 1px solid #fcd34d; color: #78350f; font-size: 14px; line-height: 1.6; font-weight: 600; text-align: center; }
+.fk-free-return-note[hidden] { display: none; }

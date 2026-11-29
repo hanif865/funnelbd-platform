@@ -6,14 +6,16 @@ import Icon from '../components/Icon.jsx';
 export default function Delivery() {
   const fapi = useFunnelApi();
   const [zones, setZones] = useState([]);
-  const [free, setFree] = useState({ enabled: false, threshold: 0, allFree: false });
+  const [free, setFree] = useState({ enabled: false, threshold: 0, allFree: false, returnNote: true, returnCharge: 150, returnText: '' });
+  const [defaultReturnText, setDefaultReturnText] = useState('');
   const [adding, setAdding] = useState({ name: '', charge: '' });
   const [msg, setMsg] = useState(null);
 
   const load = useCallback(async () => {
     const [z, s] = await Promise.all([fapi('/zones'), fapi('/settings')]);
     setZones(z.zones);
-    setFree(s.freeDelivery || { enabled: false, threshold: 0, allFree: false });
+    setFree({ returnNote: true, returnCharge: 150, returnText: '', ...(s.freeDelivery || { enabled: false, threshold: 0, allFree: false }) });
+    setDefaultReturnText(s.returnNoteDefaultText || '');
   }, [fapi]);
   useEffect(() => { load(); }, [load]);
 
@@ -65,6 +67,25 @@ export default function Delivery() {
         {free.enabled && !free.allFree && (
           <div className="fld" style={{ marginTop: 8 }}><label>Minimum order (৳)</label>
             <input type="number" value={free.threshold} onChange={(e) => setFree({ ...free, threshold: Number(e.target.value) || 0 })} />
+          </div>
+        )}
+        {(free.allFree || free.enabled) && (
+          <div className="return-note-box">
+            <label className="cbx"><input type="checkbox" checked={free.returnNote !== false} onChange={(e) => setFree({ ...free, returnNote: e.target.checked })} /> Show a return-charge note above the order button when delivery is free</label>
+            {free.returnNote !== false && (
+              <>
+                <div className="fld" style={{ marginTop: 8 }}>
+                  <label>Return delivery charge (৳)</label>
+                  <input type="number" min="0" value={free.returnCharge ?? 150} onChange={(e) => setFree({ ...free, returnCharge: Number(e.target.value) || 0 })} style={{ maxWidth: 160 }} />
+                </div>
+                <div className="fld">
+                  <label>Note text <span className="muted">(optional — {'{charge}'} is replaced with the amount)</span></label>
+                  <textarea rows={2} value={free.returnText || ''} onChange={(e) => setFree({ ...free, returnText: e.target.value })} placeholder={defaultReturnText} />
+                </div>
+                <p className="muted" style={{ fontSize: '.8rem', margin: '0 0 4px' }}>Customers will see:</p>
+                <p className="return-note-preview">ℹ️ {(free.returnText || defaultReturnText).replace(/\{charge\}/g, String(free.returnCharge ?? 150).replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[+d]))}</p>
+              </>
+            )}
           </div>
         )}
         <div className="save-bar"><button className="btn-primary" onClick={saveFree}>Save</button></div>

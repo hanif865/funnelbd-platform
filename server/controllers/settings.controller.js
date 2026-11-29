@@ -25,7 +25,10 @@ const COOLDOWN_DEFAULT = {
   hours: 24,
   message: 'আপনার অর্ডারটি আমরা ইতিমধ্যে পেয়েছি! আমাদের টিম শীঘ্রই যোগাযোগ করবে।',
 };
-const FREE_DELIVERY_DEFAULT = { enabled: false, threshold: 0, allFree: false };
+// returnNote*: when an order ships free, tell the buyer up front that refusing
+// the parcel costs the return delivery charge ({charge} is filled in).
+export const RETURN_NOTE_DEFAULT_TEXT = 'পণ্যটি যদি কোনো কারণে আপনি রিসিভ করতে না চান, তাহলে {charge} টাকা ডেলিভারি চার্জ দিয়ে ফেরত দিতে পারবেন।';
+const FREE_DELIVERY_DEFAULT = { enabled: false, threshold: 0, allFree: false, returnNote: true, returnCharge: 150, returnText: '' };
 
 function maskKey(k) {
   if (!k) return '';
@@ -45,7 +48,8 @@ export async function getGeneralSettings(req, res, next) {
     ]);
     res.json({
       duplicateCooldown: s.duplicateCooldown || COOLDOWN_DEFAULT,
-      freeDelivery: freeDelivery || FREE_DELIVERY_DEFAULT,
+      freeDelivery: { ...FREE_DELIVERY_DEFAULT, ...(freeDelivery || {}) },
+      returnNoteDefaultText: RETURN_NOTE_DEFAULT_TEXT,
       storeInfo: normalizeStoreInfo(storeInfo),
       sms: { ...sms, apiKey: maskKey(sms.apiKey), apiKeySet: !!sms.apiKey },
     });
@@ -76,6 +80,10 @@ export async function updateGeneralSettings(req, res, next) {
         enabled: !!b.freeDelivery.enabled,
         threshold: Number(b.freeDelivery.threshold) || 0,
         allFree: !!b.freeDelivery.allFree,
+        returnNote: b.freeDelivery.returnNote !== false,
+        returnCharge: Math.max(0, Math.min(5000, Math.round(Number(b.freeDelivery.returnCharge ?? 150)) || 0)),
+        // Plain text only (it is also embedded in the page's script data).
+        returnText: String(b.freeDelivery.returnText || '').replace(/[<>]/g, '').trim().slice(0, 300),
       });
     }
     if (b.storeInfo) {

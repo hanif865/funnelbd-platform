@@ -208,6 +208,17 @@
                   <!-- Mobile-only one-line COD note (the full payment box is hidden on phones to keep the form on one screen) -->
                   <p class="fk-cod-mini"><i class="fa-solid fa-shield-halved"></i> ক্যাশ অন ডেলিভারি — পণ্য হাতে পেয়ে টাকা দিন</p>
 
+                  <%
+                    const fdCfg = (settings && settings.freeDelivery) || {};
+                    const fdCharge = Number(fdCfg.returnCharge == null ? 150 : fdCfg.returnCharge) || 0;
+                    const fdText = (fdCfg.returnText || 'পণ্যটি যদি কোনো কারণে আপনি রিসিভ করতে না চান, তাহলে {charge} টাকা ডেলিভারি চার্জ দিয়ে ফেরত দিতে পারবেন।')
+                      .replace(/\{charge\}/g, String(fdCharge).replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[+d]));
+                  %>
+                  <% if ((fdCfg.allFree || fdCfg.enabled) && fdCfg.returnNote !== false) { %>
+                    <!-- Free-delivery return notice (shown only while delivery is free) -->
+                    <p class="fk-free-return-note" id="freeReturnNote" hidden>ℹ️ <%= fdText %></p>
+                  <% } %>
+
                   <!-- Place Order Submit Button -->
                   <button type="submit" name="woocommerce_checkout_place_order" id="submitBtn" class="anim-flame-pulse shine-container">
                     <span class="btn-shimmer"></span>

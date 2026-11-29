@@ -33,8 +33,12 @@
     var subtotal = offer ? offer.price * state.qty : 0;
 
     var delivery = zone ? zone.charge : 0;
-    if (freeDelivery.allFree) delivery = 0;
-    else if (freeDelivery.enabled && subtotal >= (freeDelivery.threshold || 0)) delivery = 0;
+    var freeApplied = false;
+    if (freeDelivery.allFree) { delivery = 0; freeApplied = true; }
+    else if (freeDelivery.enabled && subtotal >= (freeDelivery.threshold || 0)) { delivery = 0; freeApplied = true; }
+    // "Refusing a free-delivery parcel costs ৳X" note above the order button.
+    var returnNote = document.getElementById('freeReturnNote');
+    if (returnNote) returnNote.hidden = !freeApplied;
 
     var discount = state.discount || 0;
     var total = Math.max(0, subtotal + delivery - discount);

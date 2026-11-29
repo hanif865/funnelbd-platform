@@ -777,3 +777,7 @@ textarea { resize: vertical; }
 .voice-note { font-size: .74rem; color: var(--muted); }
 .voice-err { font-size: .78rem; color: var(--danger); }
 @media (prefers-reduced-motion: reduce) { .voice-mic.on { animation: none; } }
+
+/* Delivery: free-delivery return note */
+.return-note-box { margin-top: 14px; padding: 12px; border: 1px dashed var(--line); border-radius: 12px; background: var(--bg); }
+.return-note-preview { margin: 0; padding: 10px 12px; border-radius: 10px; background: #fffbeb; border: 1px solid #fcd34d; color: #78350f; font-weight: 600; font-size: .9rem; }
