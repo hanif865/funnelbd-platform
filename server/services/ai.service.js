@@ -1,6 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import OpenAI from 'openai';
 import { Setting } from '../models/index.js';
+import { BLOCK_MAP, cleanBlocks, blocksForPrompt } from '../blocks/registry.js';
 
 /**
  * AI generation for the landing-page builder (copy + full HTML). Provider-
@@ -341,6 +342,7 @@ function builderSystemPrompt(language, opts = cleanBuilderOptions()) {
     `6. Tone: ${tone}.`,
     `7. Use these utility classes freely: fk-container, fk-sec (section padding), fk-row + fk-col (responsive columns), fk-h (heading), fk-text (paragraph). Add your OWN classes and style them in "css".`,
     `8. NO external resources: no CDNs, Google Fonts, remote images, background-image URLs. Use text, emoji, CSS shapes/gradients and the shortcodes.`,
+    `9. Never style the inside of the live blocks: no CSS for broad selectors like "img" or ".your-box img" around [gallery] or [checkout] — style only your own elements by class (e.g. .hero-photo).`,
     ``,
     `Write ALL customer-facing text in ${lang}. Punchy, benefit-led, trustworthy. No fake medical or health claims.`,
     ``,
@@ -395,6 +397,104 @@ export async function generateLandingHtml({ productName = '', details = '', lang
   return {
     html: typeof data?.html === 'string' ? data.html : '',
     css: typeof data?.css === 'string' ? data.css : '',
+    fields: data?.fields && typeof data.fields === 'object' ? cleanEditorFields(data.fields, name) : null,
+  };
+}
+
+// ── AI BLOCK PAGE (picks ready-made blocks, fills their fields) ─────────
+// The AI never writes HTML here: it returns a JSON list of blocks from the
+// library (server/blocks/registry.js); the server validates every field.
+
+const HERO_TO_BLOCK = {
+  gallery: 'picture-first', 'title-top': 'centered', 'title-desc-top': 'centered', 'full-stack': 'centered',
+  'gallery-first': 'picture-first', 'gallery-price': 'picture-first', split: 'split', 'split-reverse': 'split-reverse',
+  overlay: 'overlay', card: 'card', highlight: 'centered', minimal: 'centered',
+};
+const SECTION_TO_BLOCK = {
+  benefits: 'checklist or features', usage: 'steps', trust: 'trust', reviews: 'reviews (and/or testimonials)', video: 'video',
+  faq: 'faq', guarantee: 'guarantee', urgency: 'countdown or offer-banner', specs: 'specs', delivery: 'delivery',
+};
+
+function blockPageSystem(language, opts) {
+  const lang = language === 'en' ? 'English' : 'Bangla (বাংলা)';
+  const wanted = (opts.sections && opts.sections.length ? opts.sections : ['benefits', 'trust', 'reviews', 'faq'])
+    .filter((s) => (s !== 'reviews' || opts.hasReviews) && (s !== 'video' || opts.hasVideo))
+    .map((s) => `   - ${s} → use ${SECTION_TO_BLOCK[s]}`);
+  const tone = { bold: 'bold, urgent and energetic', friendly: 'warm and friendly', premium: 'premium, elegant and calm', simple: 'simple and clear' }[opts.tone];
+  return [
+    `You design high-converting landing pages for a Bangladeshi single-product cash-on-delivery (COD) store`,
+    `by choosing READY-MADE BLOCKS and filling in their fields. You never write HTML or CSS.`,
+    ``,
+    `Return ONLY a JSON object: {"blocks": [ {"type": "...", "props": {...}, "style": {...}} ], "fields": {...}}`,
+    ``,
+    `BLOCK MENU (use only these types and only these props):`,
+    blocksForPrompt(),
+    ``,
+    `DESIGN — you are also the designer. Give EVERY block a "style" object:`,
+    `  {"bg": "#rrggbb", "bg2": "#rrggbb" (optional gradient end), "color": "#rrggbb" (text), "titleColor": "#rrggbb", "accent": "#rrggbb" (buttons/badges/highlights),`,
+    `   "titleSize": "s|m|l|xl", "fontSize": "s|m|l", "align": "center|left|right", "pad": "s|m|l|none", "radius": "none|s|m|l"}`,
+    `  - Pick ONE cohesive palette that suits the product (e.g. greens/earth tones for natural food, deep navy + gold for premium) and use it on every block.`,
+    `  - Alternate light section backgrounds (white / a soft tint) so blocks are clearly separated; use a bold colour or gradient for the hero, offer and countdown.`,
+    `  - Keep strong contrast (dark text on light backgrounds, white text on dark ones). Make the hero headline "l" or "xl", section headings "m" or "l".`,
+    `  - Centre short promotional blocks; left-align long reading blocks (text, steps, FAQ) when it reads better.`,
+    ``,
+    `RULES:`,
+    `1. Exactly ONE "checkout" block (the real order form). ${{ early: 'Put it right after the hero.', middle: 'Put it in the middle, after the benefits/trust blocks.', end: 'Put it near the end, before the FAQ.' }[opts.checkout]}`,
+    `2. Start with a "hero" block using layout "${opts.hero === 'auto' ? 'centered (or what fits best)' : HERO_TO_BLOCK[opts.hero] || 'centered'}". ${{ hero: 'Hero media: "gallery".', 'after-checkout': 'Hero media: "photo" (photo 1); put a "gallery" block right AFTER the checkout block.', none: 'Hero media: "photo". Do not use the "gallery" block.' }[opts.gallery]}`,
+    `3. ${opts.photoCount ? `The store has ${opts.photoCount} product photo(s) — "photo" / "image-text" blocks may use photo numbers 1–${opts.photoCount}.` : 'The store has no product photos yet — avoid "photo" and "image-text" blocks.'} Leave every "image" field as "".`,
+    `4. Include these content parts (sensible order, 8–14 blocks in total):`,
+    ...wanted,
+    `5. Add "button" blocks (or a button text) after key sections so buyers can always jump to the order form.`,
+    `6. Tone: ${tone}. Write ALL customer-facing text in ${lang}. Concrete, benefit-led, trustworthy. No fake medical claims, no fake reviewer names presented as real.`,
+    `7. "testimonials" only if the seller notes contain real quotes; otherwise use "reviews" (live screenshots) when available.`,
+    ``,
+    `ALSO return "fields" (page-editor copy that also appears inside the live order form):`,
+    `- "fields.name": main headline; "fields.description": benefits as <ul><li>…</li></ul>;`,
+    `- "fields.content": object with these string keys: ${CONTENT_KEYS.join(', ')}. "buttonText", "checkoutTitle", "checkoutSubtitle" and "offersTitle" appear in the order form.`,
+  ].join('\n');
+}
+
+/**
+ * Build (or rework) a block page.
+ * - new page: { productName, details, options }
+ * - change the page: { currentBlocks, instruction }
+ * - change one block: { block, instruction } → { block }
+ */
+export async function generateBlockPage({ productName = '', details = '', language = 'bn', options = {}, currentBlocks = null, instruction = '', block = null } = {}) {
+  if (!aiConfigured()) throw new AINotConfiguredError();
+  const opts = cleanBuilderOptions(options);
+
+  if (block && instruction) {
+    const def = BLOCK_MAP[block.type];
+    if (!def) throw new AIOutputError('Unknown block type.');
+    const system = [
+      `You edit ONE block of a Bangladeshi COD landing page. You never write HTML.`,
+      `Block type "${block.type}" (${def.name}). Allowed props: ${blocksForPrompt().split('\n').find((l) => l.startsWith(`- "${block.type}"`)) || ''}`,
+      `Style (change it when the instruction is about looks): {"bg","bg2","color","titleColor","accent": "#rrggbb", "titleSize": "s|m|l|xl", "fontSize": "s|m|l", "align": "center|left|right", "pad": "s|m|l|none", "radius": "none|s|m|l"}. Keep good contrast.`,
+      `Return ONLY JSON: {"props": {...all props...}, "style": {...}}. Keep the same language as the current text.`,
+    ].join('\n');
+    const user = `Current block:\n${JSON.stringify({ props: block.props, style: block.style }).slice(0, 12000)}\n\nInstruction:\n${String(instruction).slice(0, 1500)}`;
+    const data = extractJson(await callModel({ system, user, maxTokens: 4000, requireComplete: true }));
+    const [clean] = cleanBlocks([{ id: block.id, type: block.type, props: data?.props || {}, style: data?.style || block.style }]);
+    return { block: clean };
+  }
+
+  const editing = Array.isArray(currentBlocks) && currentBlocks.length && instruction;
+  const name = String(productName || '').trim();
+  if (!editing && !name) throw new Error('Enter a product name.');
+  const user = editing
+    ? `Current page blocks:\n${JSON.stringify(currentBlocks.map((b) => ({ type: b.type, props: b.props, style: b.style }))).slice(0, 30000)}\n\nApply this change and return the FULL updated JSON (keep blocks you were not asked to change exactly as they are):\n${String(instruction).slice(0, 2000)}`
+    : `Product: ${name}\n${details ? `Seller notes / details: ${String(details).slice(0, 3000)}\n` : ''}Build the block page JSON now.`;
+  const data = extractJson(await callModel({ system: blockPageSystem(language, opts), user, maxTokens: 12000, requireComplete: true }));
+  const blocks = cleanBlocks(data?.blocks);
+  if (!blocks.length) throw new AIOutputError('The AI did not return any usable blocks. Please try again.');
+  if (!blocks.some((b) => b.type === 'checkout')) {
+    // Never leave a page without its order form.
+    const at = Math.min(1, blocks.length);
+    blocks.splice(at, 0, cleanBlocks([{ type: 'checkout', props: {} }])[0]);
+  }
+  return {
+    blocks,
     fields: data?.fields && typeof data.fields === 'object' ? cleanEditorFields(data.fields, name) : null,
   };
 }
