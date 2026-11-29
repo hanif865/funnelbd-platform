@@ -71,6 +71,16 @@ export default function MediaLibrary() {
 
   const fullUrl = (m) => (data.origin || window.location.origin) + m.url;
 
+  const [copiedId, setCopiedId] = useState(null);
+  async function copyLink(m) {
+    if (await copy(fullUrl(m))) {
+      setCopiedId(m._id);
+      setTimeout(() => setCopiedId((id) => (id === m._id ? null : id)), 1800);
+    } else {
+      setMsg({ ok: false, text: 'Copy failed — open the image details and copy the link manually.' });
+    }
+  }
+
   async function doCopy(text, label) {
     setMsg((await copy(text)) ? { ok: true, text: `${label} copied.` } : { ok: false, text: 'Copy failed — select and copy manually.' });
   }
@@ -113,25 +123,37 @@ export default function MediaLibrary() {
 
       {msg && <Notice type={msg.ok ? 'ok' : 'err'}>{msg.text}</Notice>}
 
-      <div className="media-toolbar">
+      <div className="media-toolbar card">
         <div className="media-search">
           <Icon name="search" size={16} />
-          <input placeholder="Search by name" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} />
+          <input placeholder="Search images by name" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} />
         </div>
-        <span className="muted" style={{ fontSize: '.86rem' }}>{data.total} image{data.total === 1 ? '' : 's'}</span>
-      </div>
-
-      <div className={'media-drop' + (drag ? ' on' : '')} onClick={() => fileRef.current?.click()}>
-        <Icon name="image" size={20} /> Drag &amp; drop images here, or click to choose (JPG, PNG, WebP, HEIC… up to 15MB each)
+        <span className="media-count">{data.total} image{data.total === 1 ? '' : 's'}</span>
+        <div className={'media-drop' + (drag ? ' on' : '')} onClick={() => fileRef.current?.click()} role="button" tabIndex={0}>
+          <Icon name="image" size={18} />
+          <span><b>Drop images here</b> or click to upload · JPG, PNG, WebP, HEIC up to 15MB</span>
+        </div>
       </div>
 
       <div className="media-layout">
         <div className="media-grid">
           {data.items.map((m) => (
-            <button key={m._id} className={'media-tile' + (sel?._id === m._id ? ' sel' : '')} onClick={() => setSel(m)} title={m.name}>
-              <img src={m.url.replace(/\.webp$/, '-240.webp')} onError={(e) => { if (!e.currentTarget.dataset.f) { e.currentTarget.dataset.f = 1; e.currentTarget.src = m.url; } }} alt={m.name} loading="lazy" />
-              <span>{m.name || 'Untitled'}</span>
-            </button>
+            <div key={m._id} className={'media-tile' + (sel?._id === m._id ? ' sel' : '')}>
+              <button type="button" className="media-thumb" onClick={() => setSel(m)} title="Show details">
+                <img src={m.url.replace(/\.webp$/, '-240.webp')} onError={(e) => { if (!e.currentTarget.dataset.f) { e.currentTarget.dataset.f = 1; e.currentTarget.src = m.url; } }} alt={m.name} loading="lazy" />
+              </button>
+              <div className="media-info">
+                <div className="media-name" title={m.name}>{m.name || 'Untitled'}</div>
+                <div className="media-meta">{[m.width && m.height ? `${m.width}×${m.height}` : '', kb(m.bytes)].filter(Boolean).join(' · ')}</div>
+              </div>
+              <div className="media-actions">
+                <button type="button" className={'btn-primary sm media-copy-btn' + (copiedId === m._id ? ' done' : '')} onClick={() => copyLink(m)}>
+                  <Icon name={copiedId === m._id ? 'check' : 'copy'} size={14} /> {copiedId === m._id ? 'Copied' : 'Copy link'}
+                </button>
+                <a className="btn-ghost sm icon-only" href={m.url} target="_blank" rel="noreferrer" title="Open"><Icon name="external" size={14} /></a>
+                <button type="button" className="btn-ghost sm icon-only" onClick={() => setSel(m)} title="Details"><Icon name="edit" size={14} /></button>
+              </div>
+            </div>
           ))}
           {data.items.length === 0 && <div className="empty" style={{ gridColumn: '1 / -1' }}>{q ? 'No images match.' : 'No images yet — upload your first one.'}</div>}
         </div>
