@@ -562,13 +562,21 @@
     //   order button      → (interaction count only, no pixel)
 
     // 1. Scroll-driven PageView / ViewContent / Scroll50
+    // Layout is read at most once per frame (not on every scroll event) so the
+    // browser never has to recalculate layout synchronously while scrolling.
+    var scrollQueued = false;
     function onScroll() {
       ensurePageView();
-      var doc = document.documentElement;
-      var scrollable = (doc.scrollHeight || 0) - (window.innerHeight || 0);
-      var depth = scrollable > 0 ? (window.pageYOffset || doc.scrollTop || 0) / scrollable : 1;
-      if (depth >= 0.5) fireScroll50();
-      if (pageViewFired && scroll50Fired) window.removeEventListener('scroll', onScroll);
+      if (scrollQueued) return;
+      scrollQueued = true;
+      (window.requestAnimationFrame || setTimeout)(function () {
+        scrollQueued = false;
+        var doc = document.documentElement;
+        var scrollable = (doc.scrollHeight || 0) - (window.innerHeight || 0);
+        var depth = scrollable > 0 ? (window.pageYOffset || doc.scrollTop || 0) / scrollable : 1;
+        if (depth >= 0.5) fireScroll50();
+        if (pageViewFired && scroll50Fired) window.removeEventListener('scroll', onScroll);
+      });
     }
     window.addEventListener('scroll', onScroll, { passive: true });
 

@@ -11,6 +11,7 @@ import { getDefaultProductId, getCatalog } from '../services/catalog.cache.js';
 import { isTemplate, isLayout } from '../config/templates.js';
 import { sanitizeBuilderHtml, sanitizeBuilderCss, injectDynamicBlocks, expandShortcodes } from '../utils/sanitizeBuilder.js';
 import { renderBlocks } from '../blocks/render.js';
+import { optimizePageImages, localizeUploadUrls } from '../utils/optimizeImages.js';
 import { cleanBlocks } from '../blocks/registry.js';
 import { getFunnelSetting } from '../services/settings.service.js';
 import { getTrackingConfig, toPublicConfig } from '../services/tracking/config.js';
@@ -174,6 +175,8 @@ export async function previewBuilder(req, res, next) {
       // Block builder preview: { blocks: [...] } instead of html/css.
       pageBlocks: Array.isArray(req.body?.blocks) ? cleanBlocks(req.body.blocks) : null,
       renderBlocks,
+      optimizePageImages,
+      localizeUploadUrls,
       sanitizeBuilderHtml,
       injectDynamicBlocks,
       expandShortcodes,

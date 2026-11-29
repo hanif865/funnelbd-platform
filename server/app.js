@@ -17,6 +17,7 @@ import adminRoutes from './routes/admin.routes.js';
 import crmRoutes from './routes/crm.routes.js';
 import { startFollowUpSweep } from './services/followup.service.js';
 import { reportError, watchDbConnection } from './services/systemErrors.js';
+import { minifyCss } from './utils/minifyCss.js';
 import { acmeChallengeHandler, startTlsSweep } from './services/tls.service.js';
 import { startAiSettingsRefresh } from './services/ai.service.js';
 
@@ -51,7 +52,7 @@ export function createApp() {
   app.locals.inlineCss = config.isProd
     ? (() => {
         try {
-          return fs.readFileSync(path.join(ROOT, 'public', 'css', 'landing.css'), 'utf8');
+          return minifyCss(fs.readFileSync(path.join(ROOT, 'public', 'css', 'landing.css'), 'utf8'));
         } catch {
           return null; // fall back to the <link> in the template
         }

@@ -23,7 +23,12 @@
   <% } else { %>
     <link rel="stylesheet" href="/public/css/landing.css?v=<%= assetVersion %>" />
   <% } %>
-  <% if (product.images && product.images[0]) { %><link rel="preload" as="image" href="<%= product.images[0] %>" fetchpriority="high" /><% } %>
+  <%# Preload the first visible picture at the size the page will actually use
+      (imagesrcset) — a full-size preload next to a srcset img downloads twice. %>
+  <% const pc = product.content || {};
+     const lcpSrc = (pc.heroImageMode === 'single' && pc.heroStyle && pc.heroStyle !== 'gallery' && pc.heroImage) || (product.images && product.images[0]) || '';
+     const lcpSet = lcpSrc && typeof imgSrcset === 'function' ? imgSrcset(lcpSrc) : ''; %>
+  <% if (lcpSrc) { %><link rel="preload" as="image" href="<%= lcpSrc %>"<% if (lcpSet) { %> imagesrcset="<%= lcpSet %>" imagesizes="(max-width: 980px) 100vw, 948px"<% } %> fetchpriority="high" /><% } %>
 </head>
 <body class="khaleshaat-theme fk-font-<%= fkFont %> fk-theme-<%= (product.template || 'classic') %> fk-layout-spotlight">
   <%

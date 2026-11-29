@@ -1,35 +1,5 @@
-<!DOCTYPE html>
-<html lang="bn">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title><%= product.name %></title>
-  <meta name="description" content="<%= (product.description || product.name).replace(/<[^>]+>/g,' ').slice(0,150) %>" />
-  <%# Same self-hosted font + stylesheet as the fixed layouts so the live
-      checkout/gallery partials (which use landing.css classes) look right. %>
-  <% const fkFont = (product.content && product.content.fontFamily) === 'solaiman' ? 'solaiman' : 'hind'; %>
-  <% if (fkFont === 'solaiman') { %>
-  <link rel="preload" href="/public/fonts/solaimanlipi-400.woff2" as="font" type="font/woff2" crossorigin />
-  <link rel="preload" href="/public/fonts/solaimanlipi-700.woff2" as="font" type="font/woff2" crossorigin />
-  <% } else { %>
-  <link rel="preload" href="/public/fonts/hind-siliguri-v14-bengali-400.woff2" as="font" type="font/woff2" crossorigin />
-  <link rel="preload" href="/public/fonts/hind-siliguri-v14-bengali-700.woff2" as="font" type="font/woff2" crossorigin />
-  <% } %>
-  <% if (typeof inlineCss !== 'undefined' && inlineCss) { %>
-    <style><%- inlineCss %></style>
-  <% } else { %>
-    <link rel="stylesheet" href="/public/css/landing.css?v=<%= assetVersion %>" />
-  <% } %>
-  <% if (product.images && product.images[0]) { %><link rel="preload" as="image" href="<%= product.images[0] %>" fetchpriority="high" /><% } %>
-  <%# Builder-authored styles (sanitised on save). Scoped after landing.css so a
-      merchant's choices win; GrapesJS emits its own class/id selectors + media
-      queries, so responsive rules travel with this block. %>
-  <% if (typeof builderCss !== 'undefined' && builderCss) { %>
-    <style id="fk-builder-css"><%- builderCss %></style>
-  <% } %>
-</head>
-<body class="khaleshaat-theme fk-font-<%= fkFont %> fk-builder-page fk-theme-<%= (product.template || 'classic') %>">
-  <%
+<%# Build the page body first so the <head> can preload its first image. -%>
+<%_
     const storeInfo = (settings && settings.storeInfo) || {};
     const c = product.content || {};
     const toBn = (n) => String(n == null ? '' : n).replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[+d]);
@@ -88,7 +58,42 @@
       bodyHtml = injectDynamicBlocks(builderHtml, { checkout: renderCheckout, gallery: renderGallery });
       bodyHtml = typeof expandShortcodes === 'function' ? expandShortcodes(bodyHtml, shortcodes) : bodyHtml;
     }
-  %>
+    // Speed: same-site image URLs, mobile srcsets, first image eager + preloaded,
+    // the rest lazy (server/utils/optimizeImages.js).
+    let lcpImg = null;
+    if (typeof optimizePageImages === 'function') { const opt = optimizePageImages(bodyHtml); bodyHtml = opt.html; lcpImg = opt.lcp; }
+_%>
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title><%= product.name %></title>
+  <meta name="description" content="<%= (product.description || product.name).replace(/<[^>]+>/g,' ').slice(0,150) %>" />
+  <%# Same self-hosted font + stylesheet as the fixed layouts so the live
+      checkout/gallery partials (which use landing.css classes) look right. %>
+  <% const fkFont = (product.content && product.content.fontFamily) === 'solaiman' ? 'solaiman' : 'hind'; %>
+  <% if (fkFont === 'solaiman') { %>
+  <link rel="preload" href="/public/fonts/solaimanlipi-400.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="/public/fonts/solaimanlipi-700.woff2" as="font" type="font/woff2" crossorigin />
+  <% } else { %>
+  <link rel="preload" href="/public/fonts/hind-siliguri-v14-bengali-400.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="/public/fonts/hind-siliguri-v14-bengali-700.woff2" as="font" type="font/woff2" crossorigin />
+  <% } %>
+  <% if (typeof inlineCss !== 'undefined' && inlineCss) { %>
+    <style><%- inlineCss %></style>
+  <% } else { %>
+    <link rel="stylesheet" href="/public/css/landing.css?v=<%= assetVersion %>" />
+  <% } %>
+  <% if (lcpImg && lcpImg.src) { %><link rel="preload" as="image" href="<%= lcpImg.src %>"<% if (lcpImg.srcset) { %> imagesrcset="<%= lcpImg.srcset %>" imagesizes="<%= lcpImg.sizes %>"<% } %> fetchpriority="high" /><% } %>
+  <%# Builder-authored styles (sanitised on save). Scoped after landing.css so a
+      merchant's choices win; GrapesJS emits its own class/id selectors + media
+      queries, so responsive rules travel with this block. %>
+  <% if (typeof builderCss !== 'undefined' && builderCss) { %>
+    <style id="fk-builder-css"><%- typeof localizeUploadUrls === 'function' ? localizeUploadUrls(builderCss) : builderCss %></style>
+  <% } %>
+</head>
+<body class="khaleshaat-theme fk-font-<%= fkFont %> fk-builder-page fk-theme-<%= (product.template || 'classic') %>">
 
   <!-- ── Builder-authored page body (dynamic blocks already injected) ── -->
   <main class="fk-builder-body"><%- bodyHtml %></main>

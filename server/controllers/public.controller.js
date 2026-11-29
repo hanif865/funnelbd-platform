@@ -18,6 +18,7 @@ import { extractCity } from '../services/tracking/hash.util.js';
 import { layoutView } from '../config/templates.js';
 import { injectDynamicBlocks, expandShortcodes, sanitizeBuilderHtml } from '../utils/sanitizeBuilder.js';
 import { renderBlocks } from '../blocks/render.js';
+import { optimizePageImages, localizeUploadUrls } from '../utils/optimizeImages.js';
 import { cleanBlocks } from '../blocks/registry.js';
 import { enqueueTrackingJobs } from '../queues/tracking.queue.js';
 import { sendConfirmationSms } from '../services/sms.service.js';
@@ -162,6 +163,8 @@ export async function renderLanding(req, res, next) {
       builderCss: useBuilder ? product.builder.css : '',
       pageBlocks: useBlocks ? cleanBlocks(product.pageBlocks.blocks) : null,
       renderBlocks,
+      optimizePageImages,
+      localizeUploadUrls,
       sanitizeBuilderHtml,
       injectDynamicBlocks,
       expandShortcodes,
