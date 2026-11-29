@@ -62,6 +62,16 @@ const productSchema = new mongoose.Schema(
       html: { type: String, default: '' },
       css: { type: String, default: '' },
     },
+    // Block page builder (server/blocks): a list of ready-made blocks with
+    // their field values. When enabled it is the landing page.
+    pageBlocks: {
+      enabled: { type: Boolean, default: false },
+      blocks: { type: [mongoose.Schema.Types.Mixed], default: [] },
+    },
+    pageBlocksHistory: {
+      type: [{ blocks: [mongoose.Schema.Types.Mixed], savedAt: Date }],
+      default: [],
+    },
     // Previous builder designs (newest first, max 10) — restore after a bad save.
     builderHistory: {
       type: [{ html: String, css: String, savedAt: Date }],

@@ -16,7 +16,9 @@ import { getTrackingConfig, toPublicConfig } from '../services/tracking/config.j
 import { buildPurchaseJobs, buildMomentJobs } from '../services/tracking/index.js';
 import { extractCity } from '../services/tracking/hash.util.js';
 import { layoutView } from '../config/templates.js';
-import { injectDynamicBlocks, expandShortcodes } from '../utils/sanitizeBuilder.js';
+import { injectDynamicBlocks, expandShortcodes, sanitizeBuilderHtml } from '../utils/sanitizeBuilder.js';
+import { renderBlocks } from '../blocks/render.js';
+import { cleanBlocks } from '../blocks/registry.js';
 import { enqueueTrackingJobs } from '../queues/tracking.queue.js';
 import { sendConfirmationSms } from '../services/sms.service.js';
 import { sendOrderNotification } from '../services/notify.service.js';
@@ -133,8 +135,9 @@ export async function renderLanding(req, res, next) {
     // Drag-and-drop builder: when this funnel has builder output turned on, render
     // it (landing-builder.ejs) instead of the fixed-section layout. The checkout
     // and gallery stay live — the view injects their partials into the builder HTML.
-    const useBuilder = !!(product.builder && product.builder.enabled && product.builder.html);
-    const view = useBuilder ? 'landing-builder' : layoutView(product.layout);
+    const useBlocks = !!(product.pageBlocks && product.pageBlocks.enabled && (product.pageBlocks.blocks || []).length);
+    const useBuilder = !useBlocks && !!(product.builder && product.builder.enabled && product.builder.html);
+    const view = useBlocks || useBuilder ? 'landing-builder' : layoutView(product.layout);
 
     res.render(view, {
       product,
@@ -157,6 +160,9 @@ export async function renderLanding(req, res, next) {
       // Builder locals (only used by landing-builder.ejs).
       builderHtml: useBuilder ? product.builder.html : '',
       builderCss: useBuilder ? product.builder.css : '',
+      pageBlocks: useBlocks ? cleanBlocks(product.pageBlocks.blocks) : null,
+      renderBlocks,
+      sanitizeBuilderHtml,
       injectDynamicBlocks,
       expandShortcodes,
     });

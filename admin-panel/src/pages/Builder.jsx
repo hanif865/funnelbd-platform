@@ -3,6 +3,7 @@ import { api, getToken, getImpersonate } from '../api.js';
 import { useFunnelApi, useFunnel } from '../funnel.jsx';
 import { Notice } from '../components/ui.jsx';
 import Icon from '../components/Icon.jsx';
+import VoiceTextarea from '../components/VoiceTextarea.jsx';
 import MediaPicker from '../components/MediaPicker.jsx';
 import SectionEditor from '../builder/SectionEditor.jsx';
 import { HERO_STYLES } from '../constants.js';
@@ -292,7 +293,7 @@ export default function Builder() {
               </div>
               <div className="fld">
                 <label>Details / selling points <span className="muted">(optional)</span></label>
-                <textarea rows={3} value={details} onChange={(e) => setDetails(e.target.value)} placeholder="ফিচার, উপকারিতা, টার্গেট কাস্টমার, অফার…" />
+                <VoiceTextarea rows={3} value={details} onChange={setDetails} placeholder="ফিচার, উপকারিতা, টার্গেট কাস্টমার, অফার…" />
               </div>
 
               <div className="aib-opts">
@@ -377,7 +378,7 @@ export default function Builder() {
                         </div>
                         {aiFor === i && (
                           <div className="sec-ai">
-                            <textarea rows={2} autoFocus value={aiText} onChange={(e) => setAiText(e.target.value)} placeholder="এই সেকশনে কী বদলাবে? যেমন: লেখা ছোট করো, ৩টা পয়েন্ট যোগ করো, রং সবুজ করো" />
+                            <VoiceTextarea rows={2} autoFocus value={aiText} onChange={setAiText} placeholder="এই সেকশনে কী বদলাবে? যেমন: লেখা ছোট করো, ৩টা পয়েন্ট যোগ করো, রং সবুজ করো" />
                             <button className="btn-primary sm" onClick={() => aiSection(i)} disabled={anyBusy || !aiText.trim()}>{busy === 'section' ? 'Working…' : 'Change this section'}</button>
                           </div>
                         )}
@@ -395,7 +396,7 @@ export default function Builder() {
               {aiConfigured && html && (
                 <div className="card">
                   <label className="lbl" style={{ marginTop: 0 }}>Ask AI to change the whole page</label>
-                  <textarea rows={2} value={instruction} onChange={(e) => setInstruction(e.target.value)} placeholder="যেমন: পুরো পেজের রং সবুজ করো, একটা FAQ সেকশন যোগ করো…" />
+                  <VoiceTextarea rows={2} value={instruction} onChange={setInstruction} placeholder="যেমন: পুরো পেজের রং সবুজ করো, একটা FAQ সেকশন যোগ করো…" />
                   <button className="btn-primary sm" style={{ marginTop: 8 }} onClick={applyEdit} disabled={anyBusy || !instruction.trim()}>{busy === 'edit' ? 'Working…' : 'Apply to page'}</button>
                   {log.length > 0 && <ul className="aib-log">{log.map((e, i) => <li key={i}><b>{e.t}:</b> {e.text}</li>)}</ul>}
                 </div>

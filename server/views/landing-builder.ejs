@@ -70,9 +70,24 @@
         : '',
       'order-button': (a) => `<a href="#checkout" class="fk-hv-btn js-scroll-checkout"><i class="fa-solid fa-cart-shopping"></i> ${esc(a.text || c.buttonText || 'এখনই অর্ডার করুন')}</a>`,
     };
-    // Old fk-dyn placeholders first (checkout/gallery), then shortcodes.
-    let bodyHtml = injectDynamicBlocks(builderHtml, { checkout: renderCheckout, gallery: renderGallery });
-    bodyHtml = typeof expandShortcodes === 'function' ? expandShortcodes(bodyHtml, shortcodes) : bodyHtml;
+    let bodyHtml;
+    if (typeof pageBlocks !== 'undefined' && Array.isArray(pageBlocks) && typeof renderBlocks === 'function') {
+      // Block page builder: blocks → HTML (text escaped; live parts via partials).
+      bodyHtml = renderBlocks(pageBlocks, {
+        product, offers, storePhones, imgSrcset: typeof imgSrcset === 'function' ? imgSrcset : null,
+        sanitizeHtml: typeof sanitizeBuilderHtml === 'function' ? sanitizeBuilderHtml : () => '',
+        live: {
+          checkout: renderCheckout,
+          gallery: renderGallery,
+          reviews: () => include('partials/reviews-block'),
+          video: () => include('partials/video-block'),
+        },
+      });
+    } else {
+      // Old fk-dyn placeholders first (checkout/gallery), then shortcodes.
+      bodyHtml = injectDynamicBlocks(builderHtml, { checkout: renderCheckout, gallery: renderGallery });
+      bodyHtml = typeof expandShortcodes === 'function' ? expandShortcodes(bodyHtml, shortcodes) : bodyHtml;
+    }
   %>
 
   <!-- ── Builder-authored page body (dynamic blocks already injected) ── -->

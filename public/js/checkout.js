@@ -172,6 +172,7 @@
 
     wireGallery();
     wireMedia();
+    wireCountdowns();
     wireExitIntentModal();
 
     var qtyInput = document.getElementById('qty');
@@ -249,6 +250,35 @@
           btn.textContent = '🔇 সাউন্ড চালু করুন';
         }
       });
+    });
+  }
+
+  // ── Page-builder countdown blocks: per-visitor timer (kept across reloads) ──
+  function wireCountdowns() {
+    document.querySelectorAll('[data-fkb-countdown]').forEach(function (box, i) {
+      var mins = parseInt(box.getAttribute('data-fkb-countdown'), 10) || 30;
+      var key = 'fkb_cd_' + location.pathname + '_' + i + '_' + mins;
+      var end = 0;
+      try { end = parseInt(localStorage.getItem(key), 10) || 0; } catch (e) {}
+      if (!end || end < Date.now() - 6 * 3600 * 1000) {
+        end = Date.now() + mins * 60 * 1000;
+        try { localStorage.setItem(key, String(end)); } catch (e) {}
+      }
+      var h = box.querySelector('[data-h]'), m = box.querySelector('[data-m]'), s = box.querySelector('[data-s]');
+      var endEl = box.querySelector('.fkb-cd-end');
+      var pad = function (n) { return toBn(n < 10 ? '0' + n : String(n)); };
+      function tick() {
+        var left = Math.max(0, Math.floor((end - Date.now()) / 1000));
+        if (h) h.textContent = pad(Math.floor(left / 3600));
+        if (m) m.textContent = pad(Math.floor((left % 3600) / 60));
+        if (s) s.textContent = pad(left % 60);
+        if (!left) {
+          clearInterval(timer);
+          if (endEl && box.getAttribute('data-end')) { endEl.textContent = box.getAttribute('data-end'); endEl.hidden = false; }
+        }
+      }
+      var timer = setInterval(tick, 1000);
+      tick();
     });
   }
 

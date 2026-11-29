@@ -88,7 +88,7 @@ import {
 import { handleUpload, handleAudioUpload, handleVideoUpload } from '../controllers/upload.controller.js';
 import { listMedia, updateMedia, deleteMedia } from '../controllers/media.controller.js';
 import { signup, checkSubdomain } from '../controllers/signup.controller.js';
-import { aiStatus, generateLanding, generateLandingHtml } from '../controllers/ai.controller.js';
+import { aiStatus, generateLanding, generateLandingHtml, generateLandingBlocks } from '../controllers/ai.controller.js';
 import {
   getMetaSettings,
   updateMetaSettings,
@@ -172,6 +172,7 @@ router.post('/superadmin/ai/test', requireAdmin, requireRole('superadmin'), rate
 router.get('/ai/status', requireAdmin, aiStatus);
 router.post('/ai/landing', requireAdmin, requireRole('admin'), rateLimit({ windowMs: 60 * 1000, max: 10, message: 'Too many AI requests — wait a moment.' }), generateLanding);
 router.post('/ai/landing-html', requireAdmin, requireRole('admin'), rateLimit({ windowMs: 60 * 1000, max: 15, message: 'Too many AI requests — wait a moment.' }), generateLandingHtml);
+router.post('/ai/landing-blocks', requireAdmin, requireRole('admin'), rateLimit({ windowMs: 60 * 1000, max: 15, message: 'Too many AI requests — wait a moment.' }), generateLandingBlocks);
 
 // ── Meta Ads (per-tenant, admin-only) ────────────────
 router.get('/meta', requireAdmin, requireRole('admin'), getMetaSettings);

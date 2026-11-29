@@ -22,6 +22,7 @@ import Settings from './pages/Settings.jsx';
 import PageEditor from './pages/PageEditor.jsx';
 // The AI builder pulls in an HTML formatter — load it only when opened.
 const Builder = lazy(() => import('./pages/Builder.jsx'));
+const PageBuilder = lazy(() => import('./pages/PageBuilder.jsx'));
 import Dashboard from './pages/Dashboard.jsx';
 import System from './pages/System.jsx';
 
@@ -60,6 +61,7 @@ export default function App() {
         <Route path="/delivery" element={<Delivery />} />
         <Route path="/order-call" element={<OrderCall />} />
         <Route path="/page-editor" element={<PageEditor />} />
+        <Route path="/page-builder" element={<Suspense fallback={<p className="muted">Loading page builder…</p>}><PageBuilder /></Suspense>} />
         <Route path="/builder" element={<Suspense fallback={<p className="muted">Loading builder…</p>}><Builder /></Suspense>} />
         <Route path="/meta-ads" element={<MetaAds />} />
         <Route path="/tracking" element={<Tracking />} />

@@ -3,6 +3,7 @@ import {
   aiProvider,
   generateLandingContent,
   generateLandingHtml as aiGenerateLandingHtml,
+  generateBlockPage,
   AINotConfiguredError,
   AIOutputError,
 } from '../services/ai.service.js';
@@ -50,6 +51,21 @@ export async function generateLandingHtml(req, res, next) {
   }
 }
 
+/**
+ * POST /api/admin/ai/landing-blocks → build or change a block page.
+ * Body: { productName, details, options }            (new page)
+ *    or { currentBlocks, instruction }                (change the page)
+ *    or { block, instruction }                        (change one block)
+ */
+export async function generateLandingBlocks(req, res, next) {
+  try {
+    const { productName, details, language, options, currentBlocks, instruction, block } = req.body || {};
+    res.json({ ok: true, ...(await generateBlockPage({ productName, details, language, options, currentBlocks, instruction, block })) });
+  } catch (err) {
+    handleAiError(err, res, next);
+  }
+}
+
 function handleAiError(err, res, next) {
   if (err instanceof AINotConfiguredError) {
     return res.status(503).json({ error: err.message });
@@ -67,4 +83,4 @@ function handleAiError(err, res, next) {
   next(err);
 }
 
-export default { aiStatus, generateLanding, generateLandingHtml };
+export default { aiStatus, generateLanding, generateLandingHtml, generateLandingBlocks };

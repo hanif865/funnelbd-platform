@@ -10,6 +10,8 @@ import {
 import { getDefaultProductId, getCatalog } from '../services/catalog.cache.js';
 import { isTemplate, isLayout } from '../config/templates.js';
 import { sanitizeBuilderHtml, sanitizeBuilderCss, injectDynamicBlocks, expandShortcodes } from '../utils/sanitizeBuilder.js';
+import { renderBlocks } from '../blocks/render.js';
+import { cleanBlocks } from '../blocks/registry.js';
 import { getFunnelSetting } from '../services/settings.service.js';
 import { getTrackingConfig, toPublicConfig } from '../services/tracking/config.js';
 import { storePhoneLinks } from '../services/storeInfo.js';
@@ -99,6 +101,25 @@ export async function updateProduct(req, res, next) {
         product.builderHistory = [{ html: cur.html, css: cur.css || '', savedAt: new Date() }, ...hist].slice(0, 10);
       }
       product.builder = next;
+      // One page mode at a time: publishing custom HTML turns the block page off.
+      if (next.enabled && product.pageBlocks?.enabled) product.pageBlocks.enabled = false;
+    }
+    // Block page builder: validated block list + on/off.
+    if (b.pageBlocks && typeof b.pageBlocks === 'object') {
+      const cur = product.pageBlocks?.toObject?.() ?? product.pageBlocks ?? {};
+      const blocks = b.pageBlocks.blocks !== undefined ? cleanBlocks(b.pageBlocks.blocks) : (cur.blocks || []);
+      const enabled = b.pageBlocks.enabled !== undefined ? !!b.pageBlocks.enabled : !!cur.enabled;
+      if (enabled && !blocks.length) return res.status(400).json({ error: 'Add at least one block before publishing.' });
+      if (enabled && !blocks.some((x) => x.type === 'checkout')) {
+        return res.status(400).json({ error: 'The page needs the Order form block — customers can’t order without it.' });
+      }
+      if ((cur.blocks || []).length && JSON.stringify(cur.blocks) !== JSON.stringify(blocks)) {
+        const hist = (product.pageBlocksHistory || []).map((h) => (h.toObject ? h.toObject() : h));
+        product.pageBlocksHistory = [{ blocks: cur.blocks, savedAt: new Date() }, ...hist].slice(0, 10);
+      }
+      product.pageBlocks = { enabled, blocks };
+      product.markModified('pageBlocks');
+      if (enabled && product.builder?.enabled) product.builder.enabled = false;
     }
     await product.save();
     res.json({ ok: true, product });
@@ -150,6 +171,10 @@ export async function previewBuilder(req, res, next) {
       baseUrl: req.app.locals.baseUrl,
       builderHtml: sanitizeBuilderHtml(req.body?.html || ''),
       builderCss: sanitizeBuilderCss(req.body?.css || ''),
+      // Block builder preview: { blocks: [...] } instead of html/css.
+      pageBlocks: Array.isArray(req.body?.blocks) ? cleanBlocks(req.body.blocks) : null,
+      renderBlocks,
+      sanitizeBuilderHtml,
       injectDynamicBlocks,
       expandShortcodes,
       preview: true,
