@@ -32,6 +32,8 @@ export default function Builder() {
   const [css, setCss] = useState('');
   // Copy from the last AI run, written to the Landing page editor on save.
   const [fields, setFields] = useState(null);
+  // Earlier saved designs (newest first) — restore after a bad save.
+  const [history, setHistory] = useState([]);
   const [syncEditor, setSyncEditor] = useState(true);
   const [enabled, setEnabled] = useState(false);
   const [srcDoc, setSrcDoc] = useState('');
@@ -53,6 +55,7 @@ export default function Builder() {
       setHtml(b.html || '');
       setCss(b.css || '');
       setEnabled(!!b.enabled);
+      setHistory(p.builderHistory || []);
       setLog([]);
       setLoaded(true);
       if (b.html) refreshPreview(b.html, b.css || '');
@@ -117,7 +120,8 @@ export default function Builder() {
         if (fields.description) body.description = fields.description;
         if (fields.content && Object.keys(fields.content).length) body.content = fields.content;
       }
-      await fapi('/product', { method: 'PUT', body });
+      const saved = await fapi('/product', { method: 'PUT', body });
+      setHistory(saved.product?.builderHistory || []);
       if (sync) setFields(null); // applied — don't re-apply on the next save
       setMsg((enabled ? 'Saved — the AI design is live on the page.' : 'Saved as draft (turn on “Live on page” to publish).') + (sync ? ' Landing page editor texts updated too.' : ''));
     } catch (e) {
@@ -153,6 +157,26 @@ export default function Builder() {
               <input type="checkbox" checked={syncEditor} onChange={(e) => setSyncEditor(e.target.checked)} />
               <span>Update page editor texts</span>
             </label>
+          )}
+          {history.length > 0 && (
+            <select
+              className="funnel-filter"
+              value=""
+              title="Bring back an earlier saved design (then Save to keep it)"
+              onChange={(e) => {
+                const h = history[Number(e.target.value)];
+                if (!h) return;
+                if (html && !confirm('Load this earlier version? Your current unsaved changes will be replaced in the editor (nothing is saved until you click Save).')) return;
+                setHtml(h.html || ''); setCss(h.css || ''); codeDirty.current = false; setFields(null);
+                refreshPreview(h.html || '', h.css || '');
+                setMsg('Earlier version loaded — click Save to make it the current design.');
+              }}
+            >
+              <option value="">Versions ({history.length})</option>
+              {history.map((h, i) => (
+                <option key={i} value={i}>{new Date(h.savedAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}</option>
+              ))}
+            </select>
           )}
           <button className="btn-primary" onClick={save} disabled={anyBusy || !loaded || !html}>{busy === 'save' ? 'Saving…' : 'Save'}</button>
         </div>

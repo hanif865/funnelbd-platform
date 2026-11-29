@@ -86,6 +86,24 @@ export default {
     const saved2 = await Product.findById(r.body.product._id).lean();
     ok(saved2.builder.html.includes('hi'), 'html retained when only enabled changes');
 
+    // Regression: a <link>/<meta> at the top used to wipe the whole design.
+    r = await call(catalog.updateProduct, { body: { builder: { enabled: true, html: '<link href="https://fonts.googleapis.com/css" rel="stylesheet"><section class="hero">নতুন ডিজাইন</section>', css: '.hero{color:red}' } } });
+    let p3 = await Product.findById(saved.product?._id || r.body.product._id).lean();
+    ok(r.status === 200 && p3.builder.html === '<section class="hero">নতুন ডিজাইন</section>', '<link> stripped, rest of the design kept');
+    ok(p3.builderHistory.length >= 1 && p3.builderHistory[0].html.includes('hi'), 'previous design kept in history');
+
+    // Saving something that sanitises to nothing is refused — design untouched.
+    r = await call(catalog.updateProduct, { body: { builder: { html: '<script>alert(1)</script>' } } });
+    p3 = await Product.findById(p3._id).lean();
+    ok(r.status === 400 && p3.builder.html.includes('নতুন ডিজাইন'), 'empty-after-sanitise save refused');
+    r = await call(catalog.updateProduct, { body: { builder: { enabled: true, html: '   ' } } });
+    ok(r.status === 400, 'publishing an empty design refused');
+
+    // History is capped at 10.
+    for (let i = 0; i < 12; i++) await call(catalog.updateProduct, { body: { builder: { html: `<p>v${i}</p>` } } });
+    p3 = await Product.findById(p3._id).lean();
+    ok(p3.builderHistory.length === 10 && p3.builderHistory[0].html === '<p>v10</p>', 'history keeps the newest 10');
+
     // A product with no builder output stays on the fixed layout (enabled defaults false).
     const fresh = await Product.create({ name: 'X', slug: 'x-builder', accountId: null });
     ok(fresh.builder.enabled === false && fresh.builder.html === '', 'new product defaults: builder off');

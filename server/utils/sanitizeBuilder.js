@@ -16,7 +16,12 @@
  * settled. Tracked in the builder roadmap.
  */
 
-const SCRIPT_LIKE = /<\s*(script|iframe|object|embed|link|meta|base)\b[\s\S]*?(?:<\s*\/\s*\1\s*>|$)/gi;
+// Paired elements are removed with their contents. Void tags (link/meta/base)
+// and any unclosed or stray opening/closing tags are removed on their own —
+// never "to the end of the document", which used to wipe the whole page when
+// the AI put a single <link> or <meta> at the top.
+const SCRIPT_PAIRED = /<\s*(script|iframe|object|embed)\b[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi;
+const SCRIPT_TAG = /<\s*\/?\s*(script|iframe|object|embed|link|meta|base)\b[^>]*>/gi;
 const EVENT_ATTR = /\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi;
 const BAD_URL_ATTR = /\s(href|src|srcset|xlink:href)\s*=\s*(?:"\s*(?:javascript|data)\s*:[^"]*"|'\s*(?:javascript|data)\s*:[^']*'|(?:javascript|data)\s*:[^\s>]*)/gi;
 
@@ -24,7 +29,12 @@ const BAD_URL_ATTR = /\s(href|src|srcset|xlink:href)\s*=\s*(?:"\s*(?:javascript|
 export function sanitizeBuilderHtml(html) {
   let out = String(html || '');
   // Drop script-like elements entirely (including their contents).
-  out = out.replace(SCRIPT_LIKE, '');
+  // Repeat until stable so split-up tags ("<scr<script></script>ipt>") can't
+  // reassemble into a working one.
+  for (let i = 0, prev = null; i < 5 && prev !== out; i++) {
+    prev = out;
+    out = out.replace(SCRIPT_PAIRED, '').replace(SCRIPT_TAG, '');
+  }
   // Strip inline event handlers and dangerous URL schemes.
   out = out.replace(EVENT_ATTR, '');
   out = out.replace(BAD_URL_ATTR, '');

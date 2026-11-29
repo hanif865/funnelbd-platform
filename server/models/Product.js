@@ -62,6 +62,11 @@ const productSchema = new mongoose.Schema(
       html: { type: String, default: '' },
       css: { type: String, default: '' },
     },
+    // Previous builder designs (newest first, max 10) — restore after a bad save.
+    builderHistory: {
+      type: [{ html: String, css: String, savedAt: Date }],
+      default: [],
+    },
     active: { type: Boolean, default: true },
   },
   { timestamps: true, collection: 'products' }

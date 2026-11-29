@@ -80,11 +80,25 @@ export async function updateProduct(req, res, next) {
     // already safe; enabling it switches the live page to the builder render.
     if (b.builder && typeof b.builder === 'object') {
       const cur = product.builder?.toObject?.() ?? product.builder ?? {};
-      product.builder = {
+      const next = {
         enabled: b.builder.enabled !== undefined ? !!b.builder.enabled : !!cur.enabled,
         html: b.builder.html !== undefined ? sanitizeBuilderHtml(b.builder.html) : (cur.html || ''),
         css: b.builder.css !== undefined ? sanitizeBuilderCss(b.builder.css) : (cur.css || ''),
       };
+      // Never replace a design with nothing: refuse when sanitising left an
+      // empty page, or when publishing an empty page.
+      if (String(b.builder.html || '').trim() && !next.html.trim()) {
+        return res.status(400).json({ error: 'The page HTML was empty after removing unsafe tags — nothing was saved. Generate again or check the code.' });
+      }
+      if (next.enabled && !next.html.trim()) {
+        return res.status(400).json({ error: 'There is no design to publish yet — generate or paste one first.' });
+      }
+      // Keep the last 10 versions so an overwritten design can be restored.
+      if (cur.html && (cur.html !== next.html || (cur.css || '') !== next.css)) {
+        const hist = (product.builderHistory || []).map((h) => (h.toObject ? h.toObject() : h));
+        product.builderHistory = [{ html: cur.html, css: cur.css || '', savedAt: new Date() }, ...hist].slice(0, 10);
+      }
+      product.builder = next;
     }
     await product.save();
     res.json({ ok: true, product });
