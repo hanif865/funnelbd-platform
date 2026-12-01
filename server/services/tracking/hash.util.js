@@ -142,14 +142,19 @@ export function geoFromHeaders(headers = {}) {
  * Returns lowercase Romanized district name, or '' when no district is found
  * (never a guess — a wrong city only adds noise to matching).
  */
-export function extractCity(address = '', zoneName = '') {
-  const combined = `${address || ''} ${zoneName || ''}`;
-  for (const item of BD_CITIES) {
-    if (item.match.test(combined)) {
-      return item.name;
-    }
-  }
+function matchDistrict(text) {
+  for (const item of BD_CITIES) if (item.match.test(text)) return item.name;
   return '';
+}
+
+export function extractCity(address = '', zoneName = '') {
+  // The typed address wins; the delivery zone is only a fallback, and an
+  // "outside Dhaka" zone ("ঢাকার বাইরে") says nothing about the district.
+  const fromAddress = matchDistrict(String(address || ''));
+  if (fromAddress) return fromAddress;
+  const zone = String(zoneName || '');
+  if (!zone || /(বাইরে|outside)/i.test(zone)) return '';
+  return matchDistrict(zone);
 }
 
 /**

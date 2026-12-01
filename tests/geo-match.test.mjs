@@ -14,6 +14,9 @@ export default {
     ok(extractCity('কালিয়াকৈর, গাজীপুর, ঢাকা') === 'gazipur', 'district wins over the division name');
     ok(extractCity('টেকনাফ, কক্সবাজার, চট্টগ্রাম') === 'coxsbazar', 'Cox’s Bazar not Chattogram');
     ok(extractCity('মিরপুর ১০, ঢাকা') === 'dhaka', 'Dhaka address');
+    ok(extractCity('বাসা ৫', 'ঢাকার বাইরে') === '', '"outside Dhaka" zone is not Dhaka');
+    ok(extractCity('সোনাডাঙ্গা, খুলনা', 'ঢাকার মধ্যে') === 'khulna', 'typed address beats the zone');
+    ok(extractCity('বাসা ৫', 'ঢাকার মধ্যে') === 'dhaka', 'inside-Dhaka zone used when the address has no district');
     ok(extractCity('রামগতি, লক্ষ্মীপুর') === 'lakshmipur' && extractCity('Bandarban sadar') === 'bandarban', 'hill/coastal districts added');
     ok(divisionOf('gazipur') === 'dhaka' && divisionOf('kurigram') === 'rangpur' && divisionOf('feni') === 'chattogram' && divisionOf('') === '', 'district → division');
 
