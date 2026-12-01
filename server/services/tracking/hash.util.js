@@ -34,15 +34,9 @@ export function splitName(fullName) {
   return { first: parts[0], last: parts.slice(1).join(' ') };
 }
 
+// Districts first, the 8 division-capital names LAST: "গাজীপুর, ঢাকা" is
+// Gazipur, "কক্সবাজার, চট্টগ্রাম" is Cox's Bazar.
 const BD_CITIES = [
-  { match: /(ঢাকা|dhaka)/i, name: 'dhaka' },
-  { match: /(চট্টগ্রাম|চাটগাঁ|chattogram|chittagong)/i, name: 'chattogram' },
-  { match: /(সিলেট|sylhet)/i, name: 'sylhet' },
-  { match: /(রাজশাহী|rajshahi)/i, name: 'rajshahi' },
-  { match: /(খুলনা|khulna)/i, name: 'khulna' },
-  { match: /(বরিশাল|barisal|barishal)/i, name: 'barisal' },
-  { match: /(রংপুর|rangpur)/i, name: 'rangpur' },
-  { match: /(ময়মনসিংহ|mymensingh)/i, name: 'mymensingh' },
   { match: /(গাজীপুর|gazipur)/i, name: 'gazipur' },
   { match: /(নারায়ণগঞ্জ|narayanganj)/i, name: 'narayanganj' },
   { match: /(কুমিল্লা|cumilla|comilla)/i, name: 'cumilla' },
@@ -95,11 +89,58 @@ const BD_CITIES = [
   { match: /(নীলফামারী|nilphamari)/i, name: 'nilphamari' },
   { match: /(পঞ্চগড়|panchagarh)/i, name: 'panchagarh' },
   { match: /(ঠাকুরগাঁও|thakurgaon)/i, name: 'thakurgaon' },
+  { match: /(লক্ষ্মীপুর|লক্ষীপুর|lakshmipur|laxmipur)/i, name: 'lakshmipur' },
+  { match: /(রাঙ্গামাটি|রাঙামাটি|rangamati)/i, name: 'rangamati' },
+  { match: /(খাগড়াছড়ি|khagrachari|khagrachhari)/i, name: 'khagrachari' },
+  { match: /(বান্দরবান|bandarban)/i, name: 'bandarban' },
+  { match: /(ঢাকা|dhaka)/i, name: 'dhaka' },
+  { match: /(চট্টগ্রাম|চাটগাঁ|chattogram|chittagong)/i, name: 'chattogram' },
+  { match: /(সিলেট|sylhet)/i, name: 'sylhet' },
+  { match: /(রাজশাহী|rajshahi)/i, name: 'rajshahi' },
+  { match: /(খুলনা|khulna)/i, name: 'khulna' },
+  { match: /(বরিশাল|barisal|barishal)/i, name: 'barisal' },
+  { match: /(রংপুর|rangpur)/i, name: 'rangpur' },
+  { match: /(ময়মনসিংহ|mymensingh)/i, name: 'mymensingh' },
 ];
+
+// District → division (sent to Meta as `st`, the "state").
+const DIVISION_DISTRICTS = {
+  dhaka: ['dhaka', 'gazipur', 'narayanganj', 'tangail', 'narsingdi', 'kishoreganj', 'manikganj', 'munshiganj', 'gopalganj', 'madaripur', 'shariatpur', 'rajbari', 'faridpur'],
+  chattogram: ['chattogram', 'coxsbazar', 'cumilla', 'feni', 'brahmanbaria', 'noakhali', 'chandpur', 'lakshmipur', 'rangamati', 'khagrachari', 'bandarban'],
+  rajshahi: ['rajshahi', 'bogra', 'pabna', 'sirajganj', 'natore', 'naogaon', 'chapainawabganj', 'joypurhat'],
+  khulna: ['khulna', 'jashore', 'kushtia', 'bagerhat', 'chuadanga', 'jhenaidah', 'magura', 'meherpur', 'narail', 'satkhira'],
+  barisal: ['barisal', 'patuakhali', 'pirojpur', 'jhalokati', 'barguna', 'bhola'],
+  sylhet: ['sylhet', 'habiganj', 'moulvibazar', 'sunamganj'],
+  rangpur: ['rangpur', 'dinajpur', 'kurigram', 'gaibandha', 'lalmonirhat', 'nilphamari', 'panchagarh', 'thakurgaon'],
+  mymensingh: ['mymensingh', 'jamalpur', 'netrokona', 'sherpur'],
+};
+const DIVISION_OF = Object.fromEntries(Object.entries(DIVISION_DISTRICTS).flatMap(([d, list]) => list.map((x) => [x, d])));
+
+/** Division ("state") of a district from extractCity(), or ''. */
+export function divisionOf(district = '') {
+  return DIVISION_OF[String(district || '').toLowerCase()] || '';
+}
+
+/**
+ * Visitor location from Cloudflare's "Add visitor location headers" managed
+ * transform (cf-ipcity / cf-region). Only a FALLBACK for events before the
+ * customer typed an address — in Bangladesh mobile IPs often geolocate to the
+ * carrier's Dhaka gateway, so the typed address always wins.
+ */
+export function geoFromHeaders(headers = {}) {
+  const clean = (v) => String(v || '').toLowerCase().replace(/division/g, '').replace(/[^a-z]/g, '');
+  const city = clean(headers['cf-ipcity']);
+  let region = clean(headers['cf-region']);
+  if (region === 'chittagong') region = 'chattogram';
+  if (region === 'barishal') region = 'barisal';
+  const country = String(headers['cf-ipcountry'] || '').toLowerCase();
+  return { city, region: DIVISION_DISTRICTS[region] ? region : '', country: /^[a-z]{2}$/.test(country) && country !== 'xx' && country !== 't1' ? country : '' };
+}
 
 /**
  * Extracts and canonicalizes city name from address / zone for high EMQ.
- * Returns lowercase Romanized district name or 'dhaka'.
+ * Returns lowercase Romanized district name, or '' when no district is found
+ * (never a guess — a wrong city only adds noise to matching).
  */
 export function extractCity(address = '', zoneName = '') {
   const combined = `${address || ''} ${zoneName || ''}`;
@@ -108,7 +149,7 @@ export function extractCity(address = '', zoneName = '') {
       return item.name;
     }
   }
-  return 'dhaka';
+  return '';
 }
 
 /**
@@ -142,6 +183,8 @@ export function buildFacebookUserData(p = {}) {
   }
   const city = p.city || extractCity(p.address, p.zoneName);
   if (city) ud.ct = [sha256Hex(norm(city))];
+  const state = divisionOf(city) || p.region || '';
+  if (state) ud.st = [sha256Hex(norm(state))];
   ud.country = [sha256Hex(norm(p.country || 'bd'))];
 
   if (p.externalId) ud.external_id = [sha256Hex(p.externalId)];
@@ -198,6 +241,8 @@ export default {
   sha256Hex,
   splitName,
   extractCity,
+  divisionOf,
+  geoFromHeaders,
   buildFacebookUserData,
   buildTikTokUserData,
   buildGoogleUserData,

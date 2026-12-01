@@ -228,6 +228,8 @@ export async function createOrder(payload, meta = {}) {
       utm: t.utm || {},
       ip: meta.ip || '',
       userAgent: meta.userAgent || '',
+      geoCity: meta.geo?.city || '',
+      geoRegion: meta.geo?.region || '',
       // Server generates the Purchase dedup id; returned to the browser so its
       // Purchase pixel fires with the same id and the platforms dedupe.
       eventId: t.eventId || meta.eventId || ('pur_' + nanoid()),

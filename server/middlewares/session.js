@@ -1,4 +1,5 @@
 import { nanoid } from 'nanoid';
+import { geoFromHeaders } from '../services/tracking/hash.util.js';
 import { config } from '../config/index.js';
 
 const COOKIE_NAME = 'fbd_sid';
@@ -33,6 +34,7 @@ export function sessionMiddleware(req, res, next) {
     req.ip ||
     '';
   req.clientUserAgent = req.headers['user-agent'] || '';
+  req.clientGeo = geoFromHeaders(req.headers);
   next();
 }
 

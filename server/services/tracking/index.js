@@ -122,13 +122,14 @@ function eventSourceUrl(path = '/') {
  * app's own baseUrl. Falls back to baseUrl when not provided. */
 export function buildPurchaseJobs(order, sourceUrl) {
   const t = order.tracking || {};
-  const city = extractCity(order.customer?.address, order.deliveryZoneName);
+  const city = (extractCity(order.customer?.address, order.deliveryZoneName) || t.geoCity || '');
   const identifiers = {
     phone: order.customer?.phone,
     name: order.customer?.name,
     address: order.customer?.address,
     zoneName: order.deliveryZoneName,
     city,
+    region: t.geoRegion || '',
     country: 'bd',
     externalId: t.externalId || '',
     fbp: t.fbp,
@@ -241,7 +242,8 @@ export function buildOrderConfirmJobs(order, sourceUrl) {
     name: order.customer?.name,
     address: order.customer?.address,
     zoneName: order.deliveryZoneName,
-    city: extractCity(order.customer?.address, order.deliveryZoneName),
+    city: (extractCity(order.customer?.address, order.deliveryZoneName) || t.geoCity || ''),
+    region: t.geoRegion || '',
     country: 'bd',
     externalId: t.externalId || '',
     fbp: t.fbp,
@@ -271,13 +273,14 @@ export function buildCourierStatusJobs(order, status, sourceUrl) {
   const eventName = COURIER_EVENT_NAME[status];
   if (!eventName) return [];
   const t = order.tracking || {};
-  const city = extractCity(order.customer?.address, order.deliveryZoneName);
+  const city = (extractCity(order.customer?.address, order.deliveryZoneName) || t.geoCity || '');
   const identifiers = {
     phone: order.customer?.phone,
     name: order.customer?.name,
     address: order.customer?.address,
     zoneName: order.deliveryZoneName,
     city,
+    region: t.geoRegion || '',
     country: 'bd',
     externalId: t.externalId || '',
     fbp: t.fbp,

@@ -198,6 +198,7 @@ export async function submitCheckout(req, res, next) {
       accountId: req.publicAccountId || null, // tenant resolved from the Host header
       ip: req.clientIp,
       userAgent: req.clientUserAgent,
+      geo: req.clientGeo || {},
       sessionId: req.sessionId,
       externalId: req.sessionId, // raw session id; hashed at send time
     };
@@ -394,13 +395,16 @@ export async function trackMoment(req, res) {
     if (seenRecently(`${moment}:${eventId}`)) return res.status(204).end();
 
     const c = req.cookies || {};
-    const city = fields.address ? extractCity(fields.address, fields.zoneName) : (fields.city || '');
+    const geo = req.clientGeo || {};
+    // Typed address first; the IP location only fills in before an address exists.
+    const city = (fields.address ? extractCity(fields.address, fields.zoneName) : '') || fields.city || geo.city || '';
     const identifiers = {
       phone: fields.phone || '',
       name: fields.name || '',
       address: fields.address || '',
       zoneName: fields.zoneName || '',
       city,
+      region: geo.region || '',
       country: 'bd',
       externalId: req.sessionId || '',
       fbp: c._fbp || '',

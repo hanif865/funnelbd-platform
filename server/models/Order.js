@@ -92,6 +92,9 @@ const orderSchema = new mongoose.Schema(
       },
       ip: { type: String, default: '' },
       userAgent: { type: String, default: '' },
+      // Visitor location by IP (Cloudflare) — fallback when the address has no district.
+      geoCity: { type: String, default: '' },
+      geoRegion: { type: String, default: '' },
       eventId: { type: String, default: '' }, // shared browser+server Purchase dedup id
       externalId: { type: String, default: '' }, // raw session id (hashed at send time)
       gaClientId: { type: String, default: '' }, // GA4 _ga client id for MP stitching
