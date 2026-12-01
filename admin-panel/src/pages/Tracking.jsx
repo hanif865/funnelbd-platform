@@ -13,10 +13,11 @@ export default function Tracking() {
         <h1>Tracking</h1>
         <div className="tabs">
           <button className={'tab' + (tab === 'settings' ? ' active' : '')} onClick={() => setTab('settings')}>Settings</button>
+          <button className={'tab' + (tab === 'orders' ? ' active' : '')} onClick={() => setTab('orders')}>Orders → Facebook</button>
           <button className={'tab' + (tab === 'events' ? ' active' : '')} onClick={() => setTab('events')}>Event log</button>
         </div>
       </div>
-      {tab === 'settings' ? <Settings /> : <EventLog />}
+      {tab === 'settings' ? <Settings /> : tab === 'orders' ? <OrderFacebookLog /> : <EventLog />}
     </div>
   );
 }
@@ -166,6 +167,7 @@ function EventLog() {
           <option value="">All statuses</option>
           <option value="success">success</option>
           <option value="failed">failed</option>
+          <option value="blocked">blocked (browser)</option>
         </select>
         <span className="counts">
           {statusCounts.success || 0} success · {statusCounts.failed || 0} failed
@@ -188,7 +190,7 @@ function EventLog() {
                 <tr key={e._id}>
                   <td className="muted">{fmtDate(e.createdAt)}</td>
                   {multi && <td>{nameOf(e.productId) ? <Pill color="#7c3aed">{nameOf(e.productId)}</Pill> : <span className="muted">—</span>}</td>}
-                  <td>{e.platform}</td>
+                  <td>{e.platform}{e.channel === 'browser' ? <span className="muted"> · browser</span> : ''}</td>
                   <td>{e.eventName}</td>
                   <td>
                     <Pill color={e.status === 'success' ? '#10b981' : '#ef4444'}>{e.status}</Pill>
@@ -215,6 +217,110 @@ function EventLog() {
             <h4>Response</h4>
             <pre>{JSON.stringify(open.response, null, 2)}</pre>
             {open.error && <><h4>Error</h4><pre className="err">{open.error}</pre></>}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─── Orders → Facebook ──────────────────────────────────────
+// Per order: did Purchase (and the rest of that visit's events) reach
+// Facebook via the server (Conversion API) and via the browser pixel?
+const REASON_TEXT = {
+  suppressed: 'Meta suppressed it (event not verified in Events Manager)',
+  script_blocked: 'Pixel script blocked (ad-blocker / browser privacy)',
+  no_pixel: 'No pixel on the page',
+};
+const EVENT_ORDER = ['PageView', 'ViewContent', 'Scroll20', 'Scroll50', 'OrderButtonClick', 'WhatsAppClick', 'CallClick', 'AddToCart', 'InitiateCheckout', 'Purchase', 'OrderConfirmed', 'Delivered', 'Cancelled', 'Returned'];
+
+function Dot({ ev, label }) {
+  if (!ev) return <span className="fbl-dot none" title={`${label}: not recorded`}>— {label}</span>;
+  const title = ev.accepted ? `${label}: accepted` : `${label}: ${REASON_TEXT[ev.reason] || ev.reason || ev.status}`;
+  return <span className={'fbl-dot ' + (ev.accepted ? 'ok' : 'bad')} title={title}>{ev.accepted ? '✅' : '⛔'} {label}</span>;
+}
+
+function OrderFacebookLog() {
+  const [funnel, setFunnel] = useState('');
+  const [data, setData] = useState({ orders: [] });
+  const [loading, setLoading] = useState(true);
+  const [open, setOpen] = useState(null);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try { setData(await api('/tracking/orders', { params: { funnel, limit: 50 } })); }
+    finally { setLoading(false); }
+  }, [funnel]);
+  useEffect(() => { load(); }, [load]);
+
+  return (
+    <div>
+      <div className="log-toolbar">
+        <FunnelFilter value={funnel} onChange={setFunnel} />
+        <span className="counts">Server = Conversion API (Facebook’s reply) · Browser = pixel request seen leaving the visitor’s browser</span>
+        <button className="btn-ghost" onClick={load}><Icon name="refresh" size={15} /> Refresh</button>
+      </div>
+      <p className="muted" style={{ fontSize: '.82rem', margin: '0 0 10px' }}>
+        Browser results are only recorded for visits after this log was added. ⛔ on the browser side usually means Meta suppressed an unverified event — confirm it under Events Manager → Settings → Event statuses.
+      </p>
+
+      {loading ? <p className="muted">Loading…</p> : data.orders.length === 0 ? <p className="muted">No orders yet.</p> : (
+        <div className="table-wrap">
+          <table className="table">
+            <thead><tr><th>Order</th><th>Customer</th><th>Placed</th><th>Purchase → Facebook</th><th>Other events of the visit</th><th /></tr></thead>
+            <tbody>
+              {data.orders.map((o) => {
+                const others = o.events.filter((e) => e.eventName !== 'Purchase');
+                const okCount = others.filter((e) => e.accepted).length;
+                const badCount = others.length - okCount;
+                return (
+                  <tr key={o._id}>
+                    <td className="cell-strong">#{o.orderNumber}</td>
+                    <td>{o.customer}</td>
+                    <td className="muted">{fmtDate(o.createdAt)}</td>
+                    <td><div className="fbl-dots"><Dot ev={o.purchase.server} label="Server" /><Dot ev={o.purchase.browser} label="Browser" /></div></td>
+                    <td>
+                      {others.length === 0 ? <span className="muted">—</span> : (
+                        <span><b className="ok-text">{okCount} accepted</b>{badCount > 0 && <> · <b className="err-text">{badCount} not</b></>}</span>
+                      )}
+                    </td>
+                    <td><button className="btn-ghost sm" onClick={() => setOpen(o)}>Details</button></td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {open && (
+        <div className="modal" onClick={() => setOpen(null)}>
+          <div className="modal-box" style={{ maxWidth: 760 }} onClick={(ev) => ev.stopPropagation()}>
+            <div className="modal-head">
+              <h3>Order #{open.orderNumber} — Facebook events</h3>
+              <button className="btn-ghost" onClick={() => setOpen(null)}><Icon name="x" size={16} /></button>
+            </div>
+            {open.events.length === 0 ? <p className="muted">No Facebook events recorded for this order’s visit.</p> : (
+              <table className="table mini">
+                <thead><tr><th>Event</th><th>Server (Conversion API)</th><th>Browser (pixel)</th></tr></thead>
+                <tbody>
+                  {[...new Set(open.events.map((e) => e.eventName))]
+                    .sort((a, b) => (EVENT_ORDER.indexOf(a) + 1 || 99) - (EVENT_ORDER.indexOf(b) + 1 || 99))
+                    .map((name) => {
+                      const s = open.events.filter((e) => e.eventName === name && e.channel === 'server').pop();
+                      const b = open.events.filter((e) => e.eventName === name && e.channel === 'browser').pop();
+                      const cell = (ev) => !ev ? <span className="muted">—</span> : (
+                        <div>
+                          <Pill color={ev.accepted ? '#10b981' : '#ef4444'} small>{ev.accepted ? 'Accepted' : ev.channel === 'browser' ? 'Blocked' : 'Failed'}</Pill>
+                          <span className="muted" style={{ fontSize: '.74rem', marginLeft: 6 }}>{fmtDate(ev.at)}</span>
+                          {!ev.accepted && ev.reason && <div className="err-small">{REASON_TEXT[ev.reason] || ev.reason}</div>}
+                        </div>
+                      );
+                      return <tr key={name}><td className="cell-strong">{name}</td><td>{cell(s)}</td><td>{cell(b)}</td></tr>;
+                    })}
+                </tbody>
+              </table>
+            )}
           </div>
         </div>
       )}

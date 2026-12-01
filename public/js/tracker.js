@@ -262,7 +262,7 @@
     releaseThirdParty();
     var eventId = moment.replace('_click', '') + 'c_' + uuid();
     var contentIds = F.productId ? [String(F.productId)] : [];
-    if (window.fbq) window.fbq('trackCustom', fbName, { content_ids: contentIds, content_type: 'product' }, { eventID: eventId });
+    if (window.fbq) window.fbq('trackCustom', fbName, { content_ids: contentIds, content_type: 'product' }, { eventID: eventId }); watchFbHit(fbName, eventId);
     beacon(moment, eventId, { custom: { contentIds: contentIds } });
   }
 
@@ -270,7 +270,43 @@
   window.fbdTrackCustom = function (fbName, eventId, data) {
     releaseThirdParty();
     if (window.fbq) window.fbq('trackCustom', fbName, Object.assign({ currency: 'BDT' }, data || {}), eventId ? { eventID: eventId } : undefined);
+    watchFbHit(fbName, eventId);
   };
+
+  // ── Browser delivery check (for the admin "Orders → Facebook" log) ──
+  // A pixel call doesn't prove Facebook got it: Meta can suppress unverified
+  // events and ad-blockers stop the script. So after each event we look for
+  // the actual facebook.com/tr request carrying its event id (eid=…) and
+  // report "sent" or "blocked" (with the reason) to our server.
+  try { if (performance.setResourceTimingBufferSize) performance.setResourceTimingBufferSize(1000); } catch (e) {}
+  function reportBrowser(name, eventId, ok, reason) {
+    try {
+      var body = JSON.stringify({ eventName: name, eventId: eventId, ok: ok, reason: reason || '', productId: F.productId, accountId: F.accountId });
+      if (navigator.sendBeacon) navigator.sendBeacon('/api/track/browser', new Blob([body], { type: 'application/json' }));
+      else fetch('/api/track/browser', { method: 'POST', headers: { 'Content-Type': 'application/json' }, keepalive: true, body: body }).catch(function () {});
+    } catch (e) {}
+  }
+  function watchFbHit(name, eventId) {
+    if (!eventId || !window.fbq || !window.performance || !performance.getEntriesByType) return;
+    var key = 'eid=' + encodeURIComponent(eventId);
+    var started = Date.now();
+    (function poll() {
+      var hit = false;
+      try {
+        var list = performance.getEntriesByType('resource');
+        for (var i = list.length - 1; i >= 0; i--) {
+          var u = list[i].name || '';
+          if (u.indexOf('facebook.com/tr') > -1 && u.indexOf(key) > -1) { hit = true; break; }
+        }
+      } catch (e) {}
+      if (hit) return reportBrowser(name, eventId, true, '');
+      if (Date.now() - started > 12000) {
+        var loaded = !!(window.fbq && window.fbq.callMethod);
+        return reportBrowser(name, eventId, false, loaded ? 'suppressed' : 'script_blocked');
+      }
+      setTimeout(poll, 1000);
+    })();
+  }
 
   // ── 4. Event firing ──
 
@@ -281,8 +317,8 @@
     var contentIds = F.productId ? [String(F.productId)] : [];
 
     if (window.fbq) {
-      window.fbq('track', 'PageView', {}, { eventID: pvEventId });
-      window.fbq('track', 'ViewContent', { content_type: 'product', content_ids: contentIds, currency: 'BDT' }, { eventID: vcEventId });
+      window.fbq('track', 'PageView', {}, { eventID: pvEventId }); watchFbHit('PageView', pvEventId);
+      window.fbq('track', 'ViewContent', { content_type: 'product', content_ids: contentIds, currency: 'BDT' }, { eventID: vcEventId }); watchFbHit('ViewContent', vcEventId);
     }
     if (window.ttq) {
       window.ttq.track('ViewContent', { contents: contentIds.map(function (id) { return { content_id: id }; }), content_type: 'product', currency: 'BDT' }, { event_id: vcEventId });
@@ -313,7 +349,7 @@
     var eventId = 's20_' + uuid();
     var contentIds = F.productId ? [String(F.productId)] : [];
     if (window.fbq) {
-      window.fbq('trackCustom', 'Scroll20', { content_ids: contentIds, content_type: 'product', currency: 'BDT' }, { eventID: eventId });
+      window.fbq('trackCustom', 'Scroll20', { content_ids: contentIds, content_type: 'product', currency: 'BDT' }, { eventID: eventId }); watchFbHit('Scroll20', eventId);
     }
     beacon('scroll20', eventId, { custom: { contentIds: contentIds } });
   }
@@ -328,7 +364,7 @@
     var contentIds = F.productId ? [String(F.productId)] : [];
 
     if (window.fbq) {
-      window.fbq('trackCustom', 'Scroll50', { content_ids: contentIds, content_type: 'product', currency: 'BDT' }, { eventID: eventId });
+      window.fbq('trackCustom', 'Scroll50', { content_ids: contentIds, content_type: 'product', currency: 'BDT' }, { eventID: eventId }); watchFbHit('Scroll50', eventId);
     }
     if (window.ttq) {
       window.ttq.track('Scroll50', { contents: contentIds.map(function (id) { return { content_id: id }; }), content_type: 'product', currency: 'BDT' }, { event_id: eventId });
@@ -337,7 +373,7 @@
     beacon('scroll50', eventId, { custom: { contentIds: contentIds } });
   }
 
-  // AddToCart (fires once, when the customer starts typing their phone number)
+  // AddToCart (fires once, when the customer starts filling the order form)
   var addToCartFired = false;
   function fireAddToCart(customSel) {
     if (addToCartFired) return;
@@ -356,7 +392,7 @@
         content_name: offerTitle,
         content_type: 'product',
         num_items: sel.qty || 1,
-      }, { eventID: atcEventId });
+      }, { eventID: atcEventId }); watchFbHit('AddToCart', atcEventId);
     }
     if (window.ttq) {
       window.ttq.track('AddToCart', {
@@ -384,7 +420,7 @@
   }
   window.fbdTrackAddToCart = fireAddToCart;
 
-  // InitiateCheckout (Fires on typing / interaction with checkout form)
+  // InitiateCheckout (fires once, when the customer types their phone number)
   var initiateFired = false;
   function fireInitiate() {
     if (initiateFired) return;
@@ -402,7 +438,7 @@
         content_ids: contentIds,
         content_type: 'product',
         num_items: sel.qty,
-      }, { eventID: eventId });
+      }, { eventID: eventId }); watchFbHit('InitiateCheckout', eventId);
     }
     if (window.ttq) {
       window.ttq.track('InitiateCheckout', {
@@ -466,7 +502,7 @@
         content_ids: contentIds,
         content_type: 'product',
         num_items: o.quantity || 1,
-      }, { eventID: eventId });
+      }, { eventID: eventId }); watchFbHit('Purchase', eventId);
     }
     if (window.ttq) {
       window.ttq.track('CompletePayment', {
@@ -610,8 +646,8 @@
     // the first scroll, so visitors who didn't scroll were never counted.
     //   page open         → PageView + ViewContent
     //   ≥50% scroll       → Scroll50 (custom)
-    //   phone typed       → AddToCart
-    //   name typed        → InitiateCheckout
+    //   form started      → AddToCart (any field typed or a package picked)
+    //   phone typed       → InitiateCheckout
     //   order button      → (interaction count only, no pixel)
 
     // 1. Scroll-driven PageView / ViewContent / Scroll50
@@ -635,26 +671,34 @@
     window.addEventListener('scroll', onScroll, { passive: true });
     ensurePageView();
 
-    // 2. AddToCart when the customer types their phone number
+    // 2. AddToCart when the customer starts filling the order form (any field)
+    //    or picks a package — the first sign they want to buy.
+    var form = document.getElementById('orderForm');
+    if (form) {
+      var onFormStart = function (e) {
+        var t = e.target;
+        if (!t || !t.name) return;
+        if (e.type === 'input' && !String(t.value || '').trim() && t.type !== 'radio') return;
+        fireAddToCart();
+        form.removeEventListener('input', onFormStart, true);
+        form.removeEventListener('change', onFormStart, true);
+      };
+      form.addEventListener('input', onFormStart, true);
+      form.addEventListener('change', onFormStart, true);
+    }
+
+    // 3. InitiateCheckout when the customer types their PHONE number — the
+    //    detail that lets you reach them even if they never finish. (The
+    //    server copy is sent once the number is complete, for better matching.)
     var phoneEl = document.querySelector('#orderForm [name="phone"]');
     if (phoneEl) {
       var onPhoneType = function () {
         if (!phoneEl.value) return;
-        fireAddToCart();
+        fireAddToCart(); // keep the funnel order: AddToCart before InitiateCheckout
+        fireInitiate();
         phoneEl.removeEventListener('input', onPhoneType);
       };
       phoneEl.addEventListener('input', onPhoneType);
-    }
-
-    // 3. InitiateCheckout when the customer types their name
-    var nameEl = document.querySelector('#orderForm [name="name"]');
-    if (nameEl) {
-      var onNameType = function () {
-        if (!nameEl.value) return;
-        fireInitiate();
-        nameEl.removeEventListener('input', onNameType);
-      };
-      nameEl.addEventListener('input', onNameType);
     }
 
     // 4. Section Dwell Time & Exit Tracker

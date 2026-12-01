@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { EventLog, EVENT_PLATFORMS, EVENT_STATUSES } from '../models/index.js';
+import { EventLog, Order, EVENT_PLATFORMS, EVENT_STATUSES } from '../models/index.js';
 import {
   getTrackingConfig,
   saveTrackingConfig,
@@ -112,4 +112,67 @@ export async function listEventLogs(req, res, next) {
   }
 }
 
-export default { getTracking, updateTracking, listEventLogs };
+/**
+ * GET /api/admin/tracking/orders?funnel=&limit= → recent orders, each with the
+ * Facebook events of that visit (same session) from BOTH channels:
+ *   server  → Conversion API; accepted = Facebook replied events_received ≥ 1
+ *   browser → pixel; success = the request reached facebook.com, blocked = not
+ */
+export async function listOrderTracking(req, res, next) {
+  try {
+    const accountId = acct(req);
+    const limit = Math.min(100, Math.max(1, parseInt(req.query.limit || '30', 10)));
+    const funnel = req.query.funnel;
+    const match = { accountId, ...(funnel && mongoose.isValidObjectId(funnel) ? { productId: new mongoose.Types.ObjectId(funnel) } : {}) };
+    const orders = await Order.find(match).sort({ createdAt: -1 }).limit(limit)
+      .select('orderNumber createdAt customer.name total status productId tracking.externalId tracking.eventId').lean();
+    if (!orders.length) return res.json({ orders: [] });
+
+    const sessions = orders.map((o) => o.tracking?.externalId).filter(Boolean);
+    const oldest = new Date(Math.min(...orders.map((o) => o.createdAt.getTime())) - 6 * 3600 * 1000);
+    const logs = await EventLog.find({
+      accountId,
+      platform: 'facebook',
+      createdAt: { $gte: oldest },
+      $or: [{ orderId: { $in: orders.map((o) => o._id) } }, ...(sessions.length ? [{ sessionId: { $in: sessions } }] : [])],
+    }).select('eventName eventId channel status error response orderId sessionId createdAt attempts').sort({ createdAt: 1 }).lean();
+
+    const accepted = (l) => (l.channel === 'browser' ? l.status === 'success' : l.status === 'success' && (l.response?.events_received ?? 1) >= 1);
+    const view = (l) => ({
+      eventName: l.eventName,
+      eventId: l.eventId,
+      channel: l.channel || 'server',
+      accepted: accepted(l),
+      status: l.status,
+      reason: l.channel === 'browser' ? l.error : (l.error || (l.response?.messages || []).map((m) => m.message || m).join('; ')),
+      fbtrace: l.response?.fbtrace_id || '',
+      at: l.createdAt,
+    });
+
+    res.json({
+      orders: orders.map((o) => {
+        const sid = o.tracking?.externalId || '';
+        // This visit: events tied to the order, plus same-session events up to 2 days after it.
+        const until = o.createdAt.getTime() + 2 * 864e5;
+        const events = logs
+          .filter((l) => String(l.orderId || '') === String(o._id) || (sid && l.sessionId === sid && l.createdAt.getTime() <= until && l.createdAt.getTime() >= o.createdAt.getTime() - 6 * 3600 * 1000))
+          .map(view);
+        const purchase = (ch) => events.find((e) => e.eventName === 'Purchase' && e.channel === ch) || null;
+        return {
+          _id: o._id,
+          orderNumber: o.orderNumber,
+          createdAt: o.createdAt,
+          customer: o.customer?.name || '',
+          total: o.total,
+          status: o.status,
+          purchase: { server: purchase('server'), browser: purchase('browser') },
+          events,
+        };
+      }),
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export default { getTracking, updateTracking, listEventLogs, listOrderTracking };

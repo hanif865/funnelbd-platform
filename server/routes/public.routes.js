@@ -2,7 +2,7 @@ import { Router } from 'express';
 import {
   renderLanding,
   submitCheckout,
-  trackMoment,
+  trackMoment, trackBrowserStatus,
   saveDraft,
   recordOrderCall,
   saveExitLead,
@@ -64,5 +64,7 @@ router.post('/api/analytics/event', beaconLimit, recordEvent);
 
 // Server-side mirror for browser tracking moments (pageview, add_to_cart, initiate).
 router.post('/api/track', beaconLimit, trackMoment);
+// Browser pixel delivery reports (did the facebook.com/tr request go out?).
+router.post('/api/track/browser', beaconLimit, trackBrowserStatus);
 
 export default router;

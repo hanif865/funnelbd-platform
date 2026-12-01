@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { IncompleteOrder, DailyStat } from '../models/index.js';
+import { IncompleteOrder, DailyStat, Order, EventLog } from '../models/index.js';
 import { getSettings, getFunnelSetting } from '../services/settings.service.js';
 import { getCatalog, findActiveOffer } from '../services/catalog.cache.js';
 import { storePhoneLinks } from '../services/storeInfo.js';
@@ -291,6 +291,43 @@ export async function recordOrderCall(req, res) {
     reportError('order-call', err);
     return res.status(500).json({ ok: false });
   }
+}
+
+/**
+ * POST /api/track/browser — tracker.js reports whether a browser pixel event
+ * actually reached Facebook (a facebook.com/tr request was seen) or not
+ * (suppressed by Meta / pixel blocked). Logged beside the server events so the
+ * admin can see both channels per order. Always 204.
+ */
+const BROWSER_EVENT_NAMES = new Set(['PageView', 'ViewContent', 'Scroll20', 'Scroll50', 'AddToCart', 'InitiateCheckout', 'Purchase', 'WhatsAppClick', 'CallClick', 'OrderButtonClick', 'OrderConfirmed']);
+const BROWSER_REASONS = new Set(['', 'suppressed', 'script_blocked', 'no_pixel']);
+export async function trackBrowserStatus(req, res) {
+  try {
+    const { eventName, eventId, ok, reason = '', productId, accountId } = req.body || {};
+    if (!BROWSER_EVENT_NAMES.has(eventName) || typeof eventId !== 'string' || !/^[\w-]{4,80}$/.test(eventId)) return res.status(204).end();
+    if (seenRecently(`browser:${eventId}`)) return res.status(204).end();
+    const oid = (v) => (typeof v === 'string' && mongoose.isValidObjectId(v) ? new mongoose.Types.ObjectId(v) : null);
+    // Purchase / OrderConfirmed ids point at their order.
+    let orderId = null;
+    if (eventName === 'Purchase') orderId = (await Order.findOne({ 'tracking.eventId': eventId }).select('_id').lean())?._id || null;
+    else if (eventName === 'OrderConfirmed') orderId = oid(eventId.replace(/^confirm_/, ''));
+    await EventLog.create({
+      platform: 'facebook',
+      channel: 'browser',
+      eventName,
+      eventId,
+      orderId,
+      sessionId: req.sessionId || '',
+      productId: oid(productId),
+      accountId: oid(accountId),
+      status: ok ? 'success' : 'blocked',
+      error: ok ? '' : (BROWSER_REASONS.has(reason) ? reason : 'suppressed'),
+      attempts: 1,
+    });
+  } catch (err) {
+    reportError('track-browser', err);
+  }
+  return res.status(204).end();
 }
 
 export async function saveDraft(req, res) {

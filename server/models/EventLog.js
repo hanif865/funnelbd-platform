@@ -1,7 +1,10 @@
 import mongoose from 'mongoose';
 
 export const EVENT_PLATFORMS = ['facebook', 'google', 'tiktok'];
-export const EVENT_STATUSES = ['pending', 'success', 'failed'];
+// blocked = a BROWSER pixel event that never reached Facebook (suppressed by
+// Meta, or the pixel script was blocked by an ad-blocker).
+export const EVENT_STATUSES = ['pending', 'success', 'failed', 'blocked'];
+export const EVENT_CHANNELS = ['server', 'browser'];
 
 /**
  * Record of a server-side tracking event dispatch. The admin Tracking page
@@ -10,6 +13,11 @@ export const EVENT_STATUSES = ['pending', 'success', 'failed'];
 const eventLogSchema = new mongoose.Schema(
   {
     platform: { type: String, enum: EVENT_PLATFORMS, required: true },
+    // server = Conversion API (Facebook's reply is in `response`);
+    // browser = pixel in the visitor's browser (reported back by tracker.js).
+    channel: { type: String, enum: EVENT_CHANNELS, default: 'server' },
+    // Visitor session (= order.tracking.externalId) — links a visit's events to its order.
+    sessionId: { type: String, default: '' },
     eventName: { type: String, required: true }, // Purchase, InitiateCheckout...
     eventId: { type: String, default: '' },
     orderId: { type: mongoose.Schema.Types.ObjectId, ref: 'Order', default: null },
@@ -32,6 +40,9 @@ export const EVENT_LOG_TTL_DAYS = 30;
 eventLogSchema.index({ createdAt: 1 }, { expireAfterSeconds: EVENT_LOG_TTL_DAYS * 24 * 60 * 60 });
 eventLogSchema.index({ platform: 1, status: 1 });
 eventLogSchema.index({ productId: 1, createdAt: -1 });
+eventLogSchema.index({ sessionId: 1, createdAt: 1 });
+eventLogSchema.index({ orderId: 1 });
+eventLogSchema.index({ eventId: 1, channel: 1 });
 
 export const EventLog = mongoose.model('EventLog', eventLogSchema);
 export default EventLog;

@@ -77,7 +77,7 @@ async function callPlatform(platform, eventName, eventInput, productId, accountI
  * @param {object} job { platform, eventName, eventId, orderId, eventInput }
  */
 export async function runTrackingJob(job) {
-  const { platform, eventName, eventId, orderId, eventInput, productId, accountId } = job;
+  const { platform, eventName, eventId, orderId, eventInput, productId, accountId, sessionId } = job;
 
   let result;
   let attempts = 0;
@@ -98,6 +98,8 @@ export async function runTrackingJob(job) {
     orderId: orderId || null,
     productId: productId || null,
     accountId: accountId || null,
+    channel: 'server',
+    sessionId: sessionId || '',
     payload: result.payload || eventInput,
     status: result.ok ? 'success' : 'failed',
     response: result.response ?? null,
@@ -223,7 +225,7 @@ export function buildPurchaseJobs(order, sourceUrl) {
   }
 
   // Each job carries its funnel so the worker sends with that funnel's pixels.
-  jobs.forEach((j) => { j.productId = order.productId || null; j.accountId = order.accountId || null; });
+  jobs.forEach((j) => { j.productId = order.productId || null; j.accountId = order.accountId || null; j.sessionId = order.tracking?.externalId || ''; });
   return jobs;
 }
 
@@ -250,7 +252,7 @@ export function buildOrderConfirmJobs(order, sourceUrl) {
   const eventId = orderConfirmEventId(order);
   const job = {
     platform: 'facebook', eventName: 'OrderConfirmed', eventId, orderId: order._id,
-    productId: order.productId || null, accountId: order.accountId || null,
+    productId: order.productId || null, accountId: order.accountId || null, sessionId: t.externalId || '',
     eventInput: {
       eventId, eventTime: Math.floor(Date.now() / 1000), eventSourceUrl: sourceUrl || eventSourceUrl('/'),
       actionSource: 'website', userData: buildFacebookUserData(identifiers),
@@ -316,7 +318,7 @@ export function buildCourierStatusJobs(order, status, sourceUrl) {
     },
   });
 
-  jobs.forEach((j) => { j.productId = order.productId || null; j.accountId = order.accountId || null; });
+  jobs.forEach((j) => { j.productId = order.productId || null; j.accountId = order.accountId || null; j.sessionId = order.tracking?.externalId || ''; });
   return jobs;
 }
 
@@ -373,7 +375,7 @@ export function buildMomentJobs({ moment, eventId, identifiers = {}, custom = {}
     });
   }
 
-  jobs.forEach((j) => { j.productId = productId || null; j.accountId = accountId || null; });
+  jobs.forEach((j) => { j.productId = productId || null; j.accountId = accountId || null; j.sessionId = identifiers.externalId || ''; });
   return jobs;
 }
 

@@ -27,6 +27,7 @@ import {
   getTracking,
   updateTracking,
   listEventLogs,
+  listOrderTracking,
 } from '../controllers/tracking.controller.js';
 import {
   listIncomplete,
@@ -264,5 +265,6 @@ router.get('/system/health', requireAdminToken, getHealth);
 router.get('/tracking', requireAdmin, getTracking);
 router.put('/tracking', requireAdmin, requireRole('admin'), updateTracking);
 router.get('/tracking/events', requireAdmin, listEventLogs);
+router.get('/tracking/orders', requireAdmin, listOrderTracking);
 
 export default router;
