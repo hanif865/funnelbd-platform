@@ -26,7 +26,12 @@ const CURRENCY = 'BDT';
  */
 const EVENT_MAP = {
   pageview: { facebook: ['PageView', 'ViewContent'], tiktok: ['ViewContent'], google: [] },
+  scroll20: { facebook: ['Scroll20'], tiktok: [], google: [] },            // custom engagement event
   scroll50: { facebook: ['Scroll50'], tiktok: ['Scroll50'], google: [] }, // custom engagement event
+  // Clicks (custom events; Facebook only — TikTok/GA don't need them).
+  whatsapp_click: { facebook: ['WhatsAppClick'], tiktok: [], google: [] },
+  call_click: { facebook: ['CallClick'], tiktok: [], google: [] },
+  order_click: { facebook: ['OrderButtonClick'], tiktok: [], google: [] },
   add_to_cart: { facebook: ['AddToCart'], tiktok: ['AddToCart'], google: [] },
   initiate: { facebook: ['InitiateCheckout'], tiktok: ['InitiateCheckout'], google: [] },
   purchase: { facebook: ['Purchase'], tiktok: ['CompletePayment'], google: ['purchase'] },
@@ -221,6 +226,41 @@ export function buildPurchaseJobs(order, sourceUrl) {
   jobs.forEach((j) => { j.productId = order.productId || null; j.accountId = order.accountId || null; });
   return jobs;
 }
+
+/**
+ * The customer pressed "Confirm" on the order-confirmation call screen →
+ * custom "OrderConfirmed" event with the order's (hashed) customer data. The
+ * browser fires the same event with the same id, so Facebook counts it once.
+ */
+export function buildOrderConfirmJobs(order, sourceUrl) {
+  const t = order.tracking || {};
+  const identifiers = {
+    phone: order.customer?.phone,
+    name: order.customer?.name,
+    address: order.customer?.address,
+    zoneName: order.deliveryZoneName,
+    city: extractCity(order.customer?.address, order.deliveryZoneName),
+    country: 'bd',
+    externalId: t.externalId || '',
+    fbp: t.fbp,
+    fbc: t.fbc || (t.fbclid ? `fb.1.${Date.now()}.${t.fbclid}` : ''),
+    ip: t.ip,
+    userAgent: t.userAgent,
+  };
+  const eventId = orderConfirmEventId(order);
+  const job = {
+    platform: 'facebook', eventName: 'OrderConfirmed', eventId, orderId: order._id,
+    productId: order.productId || null, accountId: order.accountId || null,
+    eventInput: {
+      eventId, eventTime: Math.floor(Date.now() / 1000), eventSourceUrl: sourceUrl || eventSourceUrl('/'),
+      actionSource: 'website', userData: buildFacebookUserData(identifiers),
+      customData: { currency: CURRENCY, value: order.total, content_type: 'product', content_ids: [String(order.offerId)], order_id: String(order.orderNumber) },
+    },
+  };
+  return [job];
+}
+
+export const orderConfirmEventId = (order) => `confirm_${order._id}`;
 
 /** Build server-side custom-event jobs for a courier status change
  *  (delivered / cancelled / returned). Deterministic event id per order+status

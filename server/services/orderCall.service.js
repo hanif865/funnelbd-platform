@@ -129,7 +129,7 @@ export async function recordOrderCallEvent(token, event) {
     const field = STAMPS[event];
     await Order.updateOne({ 'orderCall.token': token, [field]: null }, { $set: { [field]: now } });
   } else if (NOTE_TEXT[event]) {
-    await Order.updateOne(
+    var answered = await Order.updateOne(
       { 'orderCall.token': token, 'orderCall.response': '' },
       {
         $set: { 'orderCall.response': event, 'orderCall.respondedAt': now },
@@ -140,8 +140,17 @@ export async function recordOrderCallEvent(token, event) {
     return { found: false };
   }
 
-  const order = await Order.findOne({ 'orderCall.token': token }).select('orderCall.response').lean();
-  return order ? { found: true, response: order.orderCall?.response || '' } : { found: false };
+  const order = await Order.findOne({ 'orderCall.token': token })
+    .select('orderCall.response orderNumber total offerId productId accountId customer deliveryZoneName tracking')
+    .lean();
+  if (!order) return { found: false };
+  return {
+    found: true,
+    response: order.orderCall?.response || '',
+    // true only for the request that actually recorded "confirmed" (not repeats).
+    justConfirmed: event === 'confirmed' && !!answered?.modifiedCount,
+    order,
+  };
 }
 
 /** Funnel totals for the admin page (last 30 days). */

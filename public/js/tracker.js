@@ -128,10 +128,16 @@
     ['pointerdown', 'touchstart', 'keydown', 'scroll', 'mousemove'].forEach(function (ev) {
       window.addEventListener(ev, releaseThirdParty, { once: true, passive: true, capture: true });
     });
-    function afterLoad() { setTimeout(releaseThirdParty, 3500); }
+    // 1.5s after load (was 3.5s): late enough not to slow the first paint,
+    // early enough that the pixel is present for almost every visit.
+    function afterLoad() { setTimeout(releaseThirdParty, 1500); }
     if (document.readyState === 'complete') afterLoad();
     else window.addEventListener('load', afterLoad);
   })();
+
+  // Conversions (add to cart, checkout, purchase) load the pixel right away
+  // so the event is sent even if the visitor leaves soon after.
+  window.fbdReleasePixels = releaseThirdParty;
 
   function loadFacebook(pixelId) {
     /* eslint-disable */
@@ -231,11 +237,40 @@
       var el = e.target && e.target.closest ? e.target.closest('a, button') : null;
       if (!el) return;
       var href = (el.getAttribute && el.getAttribute('href')) || '';
-      if (/^tel:/i.test(href) || el.classList.contains('btn-call')) trackEvent('call');
-      else if (/wa\.me|whatsapp/i.test(href) || el.classList.contains('btn-whatsapp')) trackEvent('whatsapp');
-      else if (el.classList.contains('js-scroll-checkout')) trackEvent('order_click');
+      if (el.id === 'submitBtn' || el.type === 'submit') return; // the final order button → Purchase
+      if (/^tel:/i.test(href) || el.classList.contains('btn-call')) { trackEvent('call'); fireClickEvent('call_click', 'CallClick'); }
+      else if (/wa\.me|whatsapp/i.test(href) || el.classList.contains('btn-whatsapp')) { trackEvent('whatsapp'); fireClickEvent('whatsapp_click', 'WhatsAppClick'); }
+      else if (isOrderButton(el, href)) { trackEvent('order_click'); fireClickEvent('order_click', 'OrderButtonClick'); }
     }, true);
   }
+
+  // Any "order now" style button: our scroll-to-form buttons, links to the
+  // order form, or buttons whose text says অর্ডার / order.
+  function isOrderButton(el, href) {
+    if (el.classList.contains('js-scroll-checkout')) return true;
+    if (/#checkout$|#orderForm$/i.test(href)) return true;
+    var text = (el.textContent || '').trim();
+    return text.length < 60 && /অর্ডার|order now|buy now|কিনুন/i.test(text);
+  }
+
+  // Click custom events: once per type per page view (repeat taps on the same
+  // button aren't new intent). Browser pixel + server mirror, same event id.
+  var clickFired = {};
+  function fireClickEvent(moment, fbName) {
+    if (clickFired[moment]) return;
+    clickFired[moment] = true;
+    releaseThirdParty();
+    var eventId = moment.replace('_click', '') + 'c_' + uuid();
+    var contentIds = F.productId ? [String(F.productId)] : [];
+    if (window.fbq) window.fbq('trackCustom', fbName, { content_ids: contentIds, content_type: 'product' }, { eventID: eventId });
+    beacon(moment, eventId, { custom: { contentIds: contentIds } });
+  }
+
+  /** Generic custom event with an id chosen elsewhere (e.g. by the server). */
+  window.fbdTrackCustom = function (fbName, eventId, data) {
+    releaseThirdParty();
+    if (window.fbq) window.fbq('trackCustom', fbName, Object.assign({ currency: 'BDT' }, data || {}), eventId ? { eventID: eventId } : undefined);
+  };
 
   // ── 4. Event firing ──
 
@@ -270,6 +305,19 @@
     firePageView();
   }
 
+  // Scroll20 — custom event once the visitor has scrolled a fifth of the page.
+  var scroll20Fired = false;
+  function fireScroll20() {
+    if (scroll20Fired) return;
+    scroll20Fired = true;
+    var eventId = 's20_' + uuid();
+    var contentIds = F.productId ? [String(F.productId)] : [];
+    if (window.fbq) {
+      window.fbq('trackCustom', 'Scroll20', { content_ids: contentIds, content_type: 'product', currency: 'BDT' }, { eventID: eventId });
+    }
+    beacon('scroll20', eventId, { custom: { contentIds: contentIds } });
+  }
+
   // Scroll50 — custom event when the visitor passes the halfway mark.
   var scroll50Fired = false;
   function fireScroll50() {
@@ -294,6 +342,7 @@
   function fireAddToCart(customSel) {
     if (addToCartFired) return;
     addToCartFired = true;
+    releaseThirdParty();
     var sel = customSel || currentSelection();
     var atcEventId = 'atc_' + uuid();
     var contentIds = sel.offerId ? [String(sel.offerId)] : (F.productId ? [String(F.productId)] : []);
@@ -340,6 +389,7 @@
   function fireInitiate() {
     if (initiateFired) return;
     initiateFired = true;
+    releaseThirdParty();
 
     var eventId = 'ic_' + uuid();
     var sel = currentSelection();
@@ -405,6 +455,7 @@
    */
   window.fbdTrackPurchase = function (o) {
     o = o || {};
+    releaseThirdParty();
     var eventId = o.eventId;
     var contentIds = o.contentId ? [String(o.contentId)] : [];
 
@@ -554,8 +605,10 @@
     if (tt.enabled && tt.pixelId) loadTikTok(tt.pixelId);
     if (ga.enabled && ga.measurementId) loadGoogle(ga.measurementId);
 
-    // Nothing fires on load. Events are driven by real engagement:
-    //   first scroll      → PageView + ViewContent
+    // PageView + ViewContent fire as soon as the page opens (browser pixel +
+    // the server-side mirror with the same event ids). They used to wait for
+    // the first scroll, so visitors who didn't scroll were never counted.
+    //   page open         → PageView + ViewContent
     //   ≥50% scroll       → Scroll50 (custom)
     //   phone typed       → AddToCart
     //   name typed        → InitiateCheckout
@@ -574,11 +627,13 @@
         var doc = document.documentElement;
         var scrollable = (doc.scrollHeight || 0) - (window.innerHeight || 0);
         var depth = scrollable > 0 ? (window.pageYOffset || doc.scrollTop || 0) / scrollable : 1;
+        if (depth >= 0.2) fireScroll20();
         if (depth >= 0.5) fireScroll50();
-        if (pageViewFired && scroll50Fired) window.removeEventListener('scroll', onScroll);
+        if (pageViewFired && scroll20Fired && scroll50Fired) window.removeEventListener('scroll', onScroll);
       });
     }
     window.addEventListener('scroll', onScroll, { passive: true });
+    ensurePageView();
 
     // 2. AddToCart when the customer types their phone number
     var phoneEl = document.querySelector('#orderForm [name="phone"]');

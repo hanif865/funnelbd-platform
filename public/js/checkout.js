@@ -514,7 +514,7 @@
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       keepalive: true,
-      body: JSON.stringify({ token: token, event: event }),
+      body: JSON.stringify({ token: token, event: event, sourceUrl: location.origin + location.pathname }),
     }).then(function (r) {
       if (!r.ok) throw new Error('order-call ' + r.status);
       return r.json();
@@ -641,7 +641,12 @@
     }
     function respond(action) {
       Array.prototype.forEach.call(actions.querySelectorAll('button'), function (b) { b.disabled = true; });
-      postCallEvent(call.token, action).then(function () {
+      postCallEvent(call.token, action).then(function (res) {
+        // Customer confirmed on the call screen → "OrderConfirmed" custom event
+        // (the server already sent it with this same id → deduplicated).
+        if (action === 'confirmed' && res && res.confirmEventId && window.fbdTrackCustom) {
+          window.fbdTrackCustom('OrderConfirmed', res.confirmEventId, { value: res.value, content_type: 'product' });
+        }
         endAudio();
         card.classList.add('done');
         stateEl.textContent = action === 'confirmed' ? t.thanksConfirmed : t.thanksCancelled;

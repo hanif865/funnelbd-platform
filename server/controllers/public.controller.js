@@ -13,7 +13,7 @@ import {
 import { checkoutSchema, draftSchema } from '../validation/checkout.js';
 import { normalizePhone, isValidBDPhone } from '../utils/phone.js';
 import { getTrackingConfig, toPublicConfig } from '../services/tracking/config.js';
-import { buildPurchaseJobs, buildMomentJobs } from '../services/tracking/index.js';
+import { buildPurchaseJobs, buildMomentJobs, buildOrderConfirmJobs, orderConfirmEventId } from '../services/tracking/index.js';
 import { extractCity } from '../services/tracking/hash.util.js';
 import { layoutView } from '../config/templates.js';
 import { injectDynamicBlocks, expandShortcodes, sanitizeBuilderHtml } from '../utils/sanitizeBuilder.js';
@@ -276,7 +276,17 @@ export async function recordOrderCall(req, res) {
     const { token, event } = req.body || {};
     const result = await recordOrderCallEvent(token, event);
     if (!result.found) return res.status(404).json({ ok: false });
-    return res.json({ ok: true, response: result.response });
+    // First "Confirm" press → server-side OrderConfirmed custom event; the id is
+    // returned so the browser pixel fires the same event (deduplicated).
+    if (result.justConfirmed && result.order) {
+      const sourceUrl = typeof req.body?.sourceUrl === 'string' ? req.body.sourceUrl.slice(0, 500) : undefined;
+      enqueueTrackingJobs(buildOrderConfirmJobs(result.order, sourceUrl)).catch((e) => reportError('order-confirm-event', e));
+    }
+    return res.json({
+      ok: true,
+      response: result.response,
+      ...(result.response === 'confirmed' && result.order ? { confirmEventId: orderConfirmEventId(result.order), value: result.order.total } : {}),
+    });
   } catch (err) {
     reportError('order-call', err);
     return res.status(500).json({ ok: false });
@@ -339,7 +349,7 @@ export async function saveDraft(req, res) {
 export async function trackMoment(req, res) {
   try {
     const { moment, eventId, fields = {}, custom = {}, sourceUrl, productId, accountId } = req.body || {};
-    if (!['pageview', 'scroll50', 'add_to_cart', 'initiate'].includes(moment) || !eventId) {
+    if (!['pageview', 'scroll20', 'scroll50', 'add_to_cart', 'initiate', 'whatsapp_click', 'call_click', 'order_click'].includes(moment) || !eventId) {
       return res.status(204).end();
     }
     // Same event id twice (retries, old cached tracker.js) would reach the ad

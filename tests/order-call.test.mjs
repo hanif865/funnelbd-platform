@@ -12,6 +12,7 @@ import {
 import { setFunnelSetting } from '../server/services/settings.service.js';
 import { getOrderCallSettings, updateOrderCallSettings } from '../server/controllers/settings.controller.js';
 import { getOrder } from '../server/controllers/admin.controller.js';
+import { buildOrderConfirmJobs, buildMomentJobs } from '../server/services/tracking/index.js';
 import { detectAudioExt } from '../server/controllers/upload.controller.js';
 
 const { ObjectId } = mongoose.Types;
@@ -70,8 +71,20 @@ export default {
     await recordOrderCallEvent(started.token, 'accepted');
     const r1 = await recordOrderCallEvent(started.token, 'confirmed');
     ok(r1.response === 'confirmed', 'confirm recorded');
+    ok(r1.justConfirmed === true && r1.order?.total === 560, 'first confirm flagged (→ OrderConfirmed event) with the order');
     const r2 = await recordOrderCallEvent(started.token, 'cancelled');
     ok(r2.response === 'confirmed', 'first answer is final');
+    ok(!r2.justConfirmed && !(await recordOrderCallEvent(started.token, 'confirmed')).justConfirmed, 'repeat presses never re-send OrderConfirmed');
+
+    // OrderConfirmed server event (Facebook custom event, deterministic id).
+    const jobs = buildOrderConfirmJobs({ ...r1.order, _id: order._id });
+    ok(jobs.length === 1 && jobs[0].eventName === 'OrderConfirmed' && jobs[0].eventId === `confirm_${order._id}` && jobs[0].eventInput.customData.value === 560, 'OrderConfirmed job built');
+    ok(jobs[0].eventInput.userData.ph && jobs[0].eventInput.userData.ph[0] !== '0', 'customer phone sent hashed');
+
+    // New browser moments map to Facebook custom events.
+    const names = (m) => buildMomentJobs({ moment: m, eventId: 'x1' }).map((j) => `${j.platform}:${j.eventName}`).join(',');
+    ok(names('scroll20') === 'facebook:Scroll20', 'Scroll20 → Facebook');
+    ok(names('whatsapp_click') === 'facebook:WhatsAppClick' && names('order_click') === 'facebook:OrderButtonClick' && names('call_click') === 'facebook:CallClick', 'click custom events → Facebook');
 
     const after = await Order.findById(order._id).lean();
     ok(after.status === 'new', 'order status NOT changed by the answer');
