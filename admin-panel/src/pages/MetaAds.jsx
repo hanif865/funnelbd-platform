@@ -436,7 +436,7 @@ export default function MetaAds() {
           <div className="table-wrap">
             <table className="table">
               <thead>
-                <tr><th>Campaign</th><th>Status</th><th>Objective</th><th className="num">Daily budget</th><th className="num">Spend (7 days incl. today)</th><th className="num">Impressions</th><th className="num">Clicks</th><th>Action</th></tr>
+                <tr><th>Campaign</th><th>Status</th><th>Objective</th><th className="num">Daily budget</th><th className="num">Spend (7 days incl. today)</th><th className="num">Impressions</th><th className="num">Clicks</th><th className="num" title="Website purchases as Facebook counts them">Purchases</th><th className="num">Cost / purchase</th><th>Action</th></tr>
               </thead>
               <tbody>
                 {campaigns.map((c) => (
@@ -448,6 +448,8 @@ export default function MetaAds() {
                     <td className="num">{cur(c.spend, c.currency)}{c.currency && c.currency !== 'BDT' && acctCur.bdtRate > 0 && <div className="muted" style={{ fontSize: '.72rem' }}>≈ {money(Math.round(c.spend * acctCur.bdtRate))}</div>}</td>
                     <td className="num">{num(c.impressions)}</td>
                     <td className="num">{num(c.clicks)}</td>
+                    <td className="num cell-strong">{num(c.purchases || 0)}</td>
+                    <td className="num">{c.costPerPurchase != null ? <>{cur(c.costPerPurchase, c.currency)}{c.currency && c.currency !== 'BDT' && acctCur.bdtRate > 0 && <div className="muted" style={{ fontSize: '.72rem' }}>≈ {money(Math.round(c.costPerPurchase * acctCur.bdtRate))}</div>}</> : '—'}</td>
                     <td>
                       <button className={c.status === 'ACTIVE' ? 'btn-ghost sm danger' : 'btn-primary sm'} disabled={busy} onClick={() => toggle(c)}>
                         {c.status === 'ACTIVE' ? 'Pause' : 'Resume'}

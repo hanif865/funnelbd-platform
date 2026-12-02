@@ -105,6 +105,18 @@ export function bdtRateFor(currency, cfg) {
   return Number(cfg?.bdtRate) > 0 ? Number(cfg.bdtRate) : 0;
 }
 
+// Meta reports the same purchases under several action types; take ONE, in
+// order of preference, so they're never double-counted.
+const PURCHASE_TYPES = ['omni_purchase', 'offsite_conversion.fb_pixel_purchase', 'purchase'];
+export function purchaseCount(actions) {
+  const list = Array.isArray(actions) ? actions : [];
+  for (const type of PURCHASE_TYPES) {
+    const a = list.find((x) => x.action_type === type);
+    if (a) return Number(a.value) || 0;
+  }
+  return 0;
+}
+
 /** YYYY-MM-DD in a timezone, `back` days ago. */
 function ymdIn(tz, back = 0) {
   let today;
@@ -144,12 +156,13 @@ export async function listCampaigns(accountId, datePreset = 'last_7d') {
     token: cfg.accessToken,
     params: {
       limit: '50',
-      fields: `id,name,status,effective_status,objective,daily_budget,lifetime_budget,adsets.limit(100){daily_budget,lifetime_budget,effective_status},insights.${window}{spend,impressions,clicks,cpc,ctr}`,
+      fields: `id,name,status,effective_status,objective,daily_budget,lifetime_budget,adsets.limit(100){daily_budget,lifetime_budget,effective_status},insights.${window}{spend,impressions,clicks,cpc,ctr,actions,action_values}`,
     },
   });
 
   const campaigns = (data.data || []).map((c) => {
     const ins = c.insights?.data?.[0] || {};
+    const purchases = purchaseCount(ins.actions);
     // Budget lives on the ad sets (ABO) when the campaign has none.
     let dailyBudget = c.daily_budget ? money(c.daily_budget) : null;
     let budgetLevel = c.daily_budget || c.lifetime_budget ? 'campaign' : '';
@@ -173,6 +186,10 @@ export async function listCampaigns(accountId, datePreset = 'last_7d') {
       impressions: Number(ins.impressions) || 0,
       clicks: Number(ins.clicks) || 0,
       ctr: ins.ctr != null ? Number(ins.ctr) : null,
+      // Website purchases as Meta counts them (its attribution window), + cost each.
+      purchases,
+      costPerPurchase: purchases > 0 ? +((Number(ins.spend) || 0) / purchases).toFixed(2) : null,
+      purchaseValue: purchaseCount(ins.action_values),
     };
   });
   return campaigns;

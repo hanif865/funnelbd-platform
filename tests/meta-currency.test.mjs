@@ -27,13 +27,14 @@ export default {
       return { ok: true, json: async () => ({ data: [{
         id: '555', name: 'Sales', status: 'ACTIVE', objective: 'OUTCOME_SALES',
         adsets: { data: [{ daily_budget: '500', effective_status: 'ACTIVE' }, { daily_budget: '300', effective_status: 'ACTIVE' }, { daily_budget: '900', effective_status: 'PAUSED' }] },
-        insights: { data: [{ spend: '10.28', impressions: '1200', clicks: '40' }] },
+        insights: { data: [{ spend: '10.28', impressions: '1200', clicks: '40', actions: [{ action_type: 'link_click', value: '40' }, { action_type: 'purchase', value: '2' }, { action_type: 'omni_purchase', value: '2' }, { action_type: 'offsite_conversion.fb_pixel_purchase', value: '2' }] }] },
       }] }) };
     };
     try {
       const list = await listCampaigns(accountId);
       const c = list[0];
       ok(c.currency === 'USD' && c.spend === 10.28, 'spend kept in the account currency (USD)');
+      ok(c.purchases === 2 && c.costPerPurchase === 5.14, 'purchases counted once (2) + cost per purchase $5.14');
       ok(c.dailyBudget === 8 && c.budgetLevel === 'adset', 'budget summed from the live ad sets ($5 + $3)');
       const fields = decodeURIComponent(urls.find((u) => u.includes('/campaigns')) || '');
       const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dhaka' }).format(new Date());
