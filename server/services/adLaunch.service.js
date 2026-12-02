@@ -4,7 +4,7 @@ import { Product, Domain, AdLaunch } from '../models/index.js';
 import {
   getMetaConfig, metaCanCreate, MetaError,
   createCampaign, createAdSet, createAdCreative, createAd, setEntityStatus,
-  AD_CTAS,
+  AD_CTAS, getAdAccountInfo, bdtRateFor,
 } from './meta.service.js';
 import { generateAdPlan, aiConfigured } from './ai.service.js';
 
@@ -141,13 +141,24 @@ export async function createLaunch(accountId, rawPlan, { productId = null, by = 
   const objective = usePixel ? 'OUTCOME_SALES' : 'OUTCOME_TRAFFIC';
   const optimizationGoal = usePixel ? 'OFFSITE_CONVERSIONS' : 'LINK_CLICKS';
 
+  // The plan's budget is in TAKA. Meta takes the budget in the ad account's own
+  // currency — a USD account given 30000 "minor units" would spend $300/day.
+  const info = await getAdAccountInfo(cfg);
+  if (!info.currency) throw new MetaError('Could not read your ad account currency from Meta — try again.');
+  const rate = bdtRateFor(info.currency, cfg);
+  if (!rate) {
+    throw new MetaError(`Your ad account is billed in ${info.currency}. Set "Taka per 1 ${info.currency}" under Connection first, so the ৳ budget is converted correctly.`);
+  }
+  const budgetNative = +(plan.dailyBudget / rate).toFixed(2); // account currency, major units
+  const dailyBudgetMinor = Math.round(budgetNative * 100);
+
   const ids = { campaignId: '', adsetId: '', creativeId: '', adId: '' };
   try {
     ids.campaignId = await createCampaign(cfg, { name: plan.campaignName, objective });
     ids.adsetId = await createAdSet(cfg, {
       name: `${plan.campaignName} — Ad set`,
       campaignId: ids.campaignId,
-      dailyBudgetMinor: plan.dailyBudget * 100, // BDT → minor units
+      dailyBudgetMinor, // account currency, minor units
       optimizationGoal,
       targeting: targetingFor(plan),
     });
@@ -172,7 +183,7 @@ export async function createLaunch(accountId, rawPlan, { productId = null, by = 
       name: plan.campaignName,
       status: 'failed',
       ...ids,
-      objective, optimizationGoal, dailyBudget: plan.dailyBudget, currency: '',
+      objective, optimizationGoal, dailyBudget: plan.dailyBudget, currency: info.currency, budgetNative,
       destinationUrl: plan.destinationUrl, plan,
       error: err instanceof MetaError ? err.message : String(err?.message || err),
     });
@@ -185,7 +196,7 @@ export async function createLaunch(accountId, rawPlan, { productId = null, by = 
     name: plan.campaignName,
     status: 'paused',
     ...ids,
-    objective, optimizationGoal, dailyBudget: plan.dailyBudget, currency: '',
+    objective, optimizationGoal, dailyBudget: plan.dailyBudget, currency: info.currency, budgetNative,
     destinationUrl: plan.destinationUrl, plan,
   });
 }

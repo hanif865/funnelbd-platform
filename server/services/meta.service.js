@@ -29,10 +29,14 @@ export async function getMetaConfig(accountId) {
     adAccountId: normalizeAdAccount(s.adAccountId),
     pageId: digits(s.pageId),   // Facebook Page that ads are published from (needed to create ads)
     pixelId: digits(s.pixelId), // optional — enables conversion-optimised ad sets
+    // Taka per 1 unit of the ad account's currency (e.g. 122 for a USD account).
+    // Needed when the account isn't billed in BDT: converts spend for ROAS and
+    // ৳ budgets into the account's currency when creating ads.
+    bdtRate: Number(s.bdtRate) > 0 ? Number(s.bdtRate) : 0,
   };
 }
 
-export async function saveMetaConfig(accountId, { accessToken, adAccountId, pageId, pixelId }) {
+export async function saveMetaConfig(accountId, { accessToken, adAccountId, pageId, pixelId, bdtRate }) {
   const cur = await getMetaConfig(accountId);
   // Keep the stored token when the incoming value is blank or the mask.
   const token = !accessToken || String(accessToken).startsWith('••••') ? cur.accessToken : String(accessToken).trim();
@@ -41,8 +45,14 @@ export async function saveMetaConfig(accountId, { accessToken, adAccountId, page
     adAccountId: normalizeAdAccount(adAccountId ?? cur.adAccountId),
     pageId: pageId !== undefined ? digits(pageId) : cur.pageId,
     pixelId: pixelId !== undefined ? digits(pixelId) : cur.pixelId,
+    bdtRate: bdtRate !== undefined ? cleanRate(bdtRate) : cur.bdtRate,
   });
   return getMetaConfig(accountId);
+}
+
+function cleanRate(v) {
+  const n = Number(String(v ?? '').replace(/[^\d.]/g, ''));
+  return n > 0 && n < 100000 ? +n.toFixed(4) : 0;
 }
 
 export function metaConnected(cfg) {
@@ -76,6 +86,35 @@ async function graph(path, { token, method = 'GET', params = {}, body } = {}) {
 
 const money = (minor) => (Number(minor) || 0) / 100; // Meta budgets are in minor units
 
+// Ad account currency + timezone (cached 10 min per account).
+const infoCache = new Map();
+export async function getAdAccountInfo(cfg) {
+  const key = cfg.adAccountId;
+  const hit = infoCache.get(key);
+  if (hit && hit.at > Date.now() - 10 * 60 * 1000) return hit.info;
+  const d = await graph(cfg.adAccountId, { token: cfg.accessToken, params: { fields: 'currency,timezone_name' } });
+  const info = { currency: String(d.currency || '').toUpperCase(), timezone: d.timezone_name || 'Asia/Dhaka' };
+  if (info.currency) infoCache.set(key, { at: Date.now(), info });
+  return info;
+}
+export function __clearAdAccountInfoCache() { infoCache.clear(); }
+
+/** Taka per 1 unit of `currency` (1 for BDT, the admin-set rate otherwise, 0 = unknown). */
+export function bdtRateFor(currency, cfg) {
+  if (!currency || currency === 'BDT') return 1;
+  return Number(cfg?.bdtRate) > 0 ? Number(cfg.bdtRate) : 0;
+}
+
+/** YYYY-MM-DD in a timezone, `back` days ago. */
+function ymdIn(tz, back = 0) {
+  let today;
+  try { today = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()); }
+  catch { today = new Date().toISOString().slice(0, 10); }
+  const d = new Date(today + 'T00:00:00Z');
+  d.setUTCDate(d.getUTCDate() - back);
+  return d.toISOString().slice(0, 10);
+}
+
 // Date presets we allow in the insights sub-query. The value is spliced into the
 // Graph `fields` string, so it MUST come from this allow-list (never user input).
 export const INSIGHT_PRESETS = ['today', 'yesterday', 'last_7d', 'last_14d', 'last_30d', 'this_month', 'last_month'];
@@ -83,30 +122,52 @@ const INSIGHT_PRESET_SET = new Set(INSIGHT_PRESETS);
 
 /**
  * List the ad account's campaigns with spend/impressions/clicks for `datePreset`
- * (default last_7d). Spend/CTR/CPC are in the ad account's currency.
+ * (default last_7d). Spend/CTR/CPC are in the ad account's currency, which is
+ * returned on every row (`currency`).
+ *
+ * Meta's own last_7d/14d/30d presets EXCLUDE today, so a campaign started today
+ * showed ৳0 — we ask for an explicit range that includes today instead.
+ * Budgets set on the ad sets (not the campaign) are summed into dailyBudget.
  */
 export async function listCampaigns(accountId, datePreset = 'last_7d') {
   const cfg = await getMetaConfig(accountId);
   if (!metaConnected(cfg)) throw new MetaError('Meta is not connected.');
 
   const preset = INSIGHT_PRESET_SET.has(String(datePreset)) ? String(datePreset) : 'last_7d';
+  let info = { currency: '', timezone: 'Asia/Dhaka' };
+  try { info = await getAdAccountInfo(cfg); } catch { /* keep defaults; the list call surfaces real errors */ }
+  const N = { last_7d: 7, last_14d: 14, last_30d: 30 }[preset];
+  const window = N
+    ? `time_range(${JSON.stringify({ since: ymdIn(info.timezone, N - 1), until: ymdIn(info.timezone, 0) })})`
+    : `date_preset(${preset})`;
   const data = await graph(`${cfg.adAccountId}/campaigns`, {
     token: cfg.accessToken,
     params: {
       limit: '50',
-      fields: `id,name,status,effective_status,objective,daily_budget,lifetime_budget,insights.date_preset(${preset}){spend,impressions,clicks,cpc,ctr}`,
+      fields: `id,name,status,effective_status,objective,daily_budget,lifetime_budget,adsets.limit(100){daily_budget,lifetime_budget,effective_status},insights.${window}{spend,impressions,clicks,cpc,ctr}`,
     },
   });
 
   const campaigns = (data.data || []).map((c) => {
     const ins = c.insights?.data?.[0] || {};
+    // Budget lives on the ad sets (ABO) when the campaign has none.
+    let dailyBudget = c.daily_budget ? money(c.daily_budget) : null;
+    let budgetLevel = c.daily_budget || c.lifetime_budget ? 'campaign' : '';
+    if (!c.daily_budget && !c.lifetime_budget) {
+      const sets = c.adsets?.data || [];
+      const live = sets.filter((s) => s.effective_status === 'ACTIVE');
+      const sum = (live.length ? live : sets).reduce((t, s) => t + (Number(s.daily_budget) || 0), 0);
+      if (sum > 0) { dailyBudget = money(sum); budgetLevel = 'adset'; }
+    }
     return {
       id: c.id,
       name: c.name,
       status: c.status, // ACTIVE | PAUSED | ...
       effectiveStatus: c.effective_status,
       objective: c.objective,
-      dailyBudget: c.daily_budget ? money(c.daily_budget) : null,
+      dailyBudget,
+      budgetLevel,
+      currency: info.currency || '',
       lifetimeBudget: c.lifetime_budget ? money(c.lifetime_budget) : null,
       spend: Number(ins.spend) || 0,
       impressions: Number(ins.impressions) || 0,
@@ -164,7 +225,7 @@ export async function createAdSet(cfg, { name, campaignId, dailyBudgetMinor, opt
     name: String(name || 'Ad set').slice(0, 400),
     campaign_id: String(campaignId),
     status: 'PAUSED',
-    daily_budget: String(Math.round(Number(dailyBudgetMinor) || 0)),
+    daily_budget: String(Math.round(Number(dailyBudgetMinor) || 0)), // in the AD ACCOUNT's currency (minor units)
     billing_event: billingEvent,
     optimization_goal: optimizationGoal,
     bid_strategy: 'LOWEST_COST_WITHOUT_CAP',
@@ -197,6 +258,8 @@ export async function createAdCreative(cfg, { name, message, link, headline, des
     body: {
       name: String(name || 'Creative').slice(0, 400),
       object_story_spec: JSON.stringify({ page_id: cfg.pageId, link_data }),
+      // Every click carries its campaign/ad set/ad ids → orders are matched to the campaign (ROAS).
+      url_tags: 'utm_source=facebook&utm_medium=paid&utm_campaign={{campaign.name}}&campaign_id={{campaign.id}}&adset_id={{adset.id}}&ad_id={{ad.id}}',
     },
   });
   return data.id;

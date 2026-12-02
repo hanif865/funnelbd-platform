@@ -1,6 +1,6 @@
 import { Order } from '../models/index.js';
 import { dhakaStartOf, dhakaYmd, DHAKA_OFFSET_MS } from '../utils/time.js';
-import { campaignInsights, MetaError } from './meta.service.js';
+import { campaignInsights, getMetaConfig, bdtRateFor, MetaError } from './meta.service.js';
 
 /**
  * Read-only ad performance + ROAS report. It joins Meta campaign spend (from the
@@ -56,7 +56,13 @@ export async function buildAdsReport(accountId, { range = 'last_7d', productId =
   if (!REPORT_RANGES.includes(range)) range = 'last_7d';
 
   // Throws MetaError('Meta is not connected.') when no token — surfaced as 400.
-  const campaigns = await campaignInsights(accountId, range);
+  const rawCampaigns = await campaignInsights(accountId, range);
+  // Spend comes in the ad account's currency (often USD in Bangladesh); revenue is
+  // taka. Convert with the admin-set rate so ROAS isn't off by ~120×.
+  const currency = rawCampaigns.find((c) => c.currency)?.currency || 'BDT';
+  const rate = bdtRateFor(currency, await getMetaConfig(accountId));
+  const needsRate = !rate;
+  const campaigns = rawCampaigns.map((c) => ({ ...c, spendNative: c.spend, spend: needsRate ? 0 : +(c.spend * rate).toFixed(2) }));
 
   const { from, to } = orderWindow(range);
   const match = { createdAt: { $gte: from, ...(to ? { $lt: to } : {}) } };
@@ -105,6 +111,7 @@ export async function buildAdsReport(accountId, { range = 'last_7d', productId =
       status: c.status,
       objective: c.objective,
       spend: c.spend,
+      spendNative: c.spendNative,
       impressions: c.impressions,
       clicks: c.clicks,
       ctr: c.ctr,
@@ -112,9 +119,9 @@ export async function buildAdsReport(accountId, { range = 'last_7d', productId =
       revenue: o.revenue,
       deliveredRevenue: o.delivered,
       deliveredOrders: o.deliveredOrders,
-      roas: roas(o.revenue, c.spend),
-      deliveredRoas: roas(o.delivered, c.spend),
-      cpa: o.orders > 0 && c.spend > 0 ? Math.round(c.spend / o.orders) : null,
+      roas: needsRate ? null : roas(o.revenue, c.spend),
+      deliveredRoas: needsRate ? null : roas(o.delivered, c.spend),
+      cpa: !needsRate && o.orders > 0 && c.spend > 0 ? Math.round(c.spend / o.orders) : null,
     };
   });
 
@@ -129,6 +136,7 @@ export async function buildAdsReport(accountId, { range = 'last_7d', productId =
     }
   }
   const totalSpend = +campaigns.reduce((s, c) => s + (Number(c.spend) || 0), 0).toFixed(2);
+  const totalSpendNative = +campaigns.reduce((s, c) => s + (Number(c.spendNative) || 0), 0).toFixed(2);
 
   return {
     range,
@@ -137,6 +145,7 @@ export async function buildAdsReport(accountId, { range = 'last_7d', productId =
     rows,
     totals: {
       spend: totalSpend,
+      spendNative: totalSpendNative,
       campaigns: campaigns.length,
       activeCampaigns: campaigns.filter((c) => c.status === 'ACTIVE').length,
       attributedOrders: attrOrders,
@@ -152,7 +161,9 @@ export async function buildAdsReport(accountId, { range = 'last_7d', productId =
       avgCpa: attrOrders > 0 && totalSpend > 0 ? Math.round(totalSpend / attrOrders) : null,
       unattributedOrders: Math.max(0, allOrders - attrOrders),
     },
-    currency: 'account currency (assumed BDT)',
+    currency, // ad account currency; `spend` fields are converted to BDT (spendNative = as billed)
+    bdtRate: rate,
+    needsRate,
     note:
       'Per-campaign revenue is matched via each order\'s tracking.campaignId. "Attributed" counts only orders that carried a campaign id; "blended" divides ALL order revenue in the window by total spend. Spend uses the ad account timezone while orders use Bangladesh time, so day edges can differ slightly. Read-only — no ad was changed.',
     generatedAt: new Date(),

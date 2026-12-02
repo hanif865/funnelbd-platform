@@ -2,7 +2,7 @@
 // readiness guard. Graph is stubbed via global.fetch — no network, no live Meta.
 import { callController as call, makeT } from './_harness.mjs';
 import { Account, Product, AdLaunch } from '../server/models/index.js';
-import { saveMetaConfig } from '../server/services/meta.service.js';
+import { saveMetaConfig, __clearAdAccountInfoCache } from '../server/services/meta.service.js';
 import { createLaunch, activateLaunch, draftPlan } from '../server/services/adLaunch.service.js';
 import { createAdLaunch } from '../server/controllers/meta.controller.js';
 import { invalidateSettingsCache } from '../server/services/settings.service.js';
@@ -14,6 +14,7 @@ function stubGraph() {
     const path = String(url).split('?')[0].replace(/^.*graph\.facebook\.com\/v[\d.]+\//, '');
     const body = opts.body ? Object.fromEntries(new URLSearchParams(opts.body)) : {};
     calls.push({ path, method: opts.method || 'GET', body });
+    if (/^act_\d+$/.test(path) && !opts.body) return { ok: true, json: async () => ({ currency: global.__metaCur || 'BDT', timezone_name: 'Asia/Dhaka' }) };
     let id = 'obj_1';
     if (/\/campaigns$/.test(path)) id = 'camp_1';
     else if (/\/adsets$/.test(path)) id = 'set_1';
@@ -77,6 +78,23 @@ export default {
     ok(/"countries":\["BD"\]/.test(set.body.targeting) && /"genders":\[2\]/.test(set.body.targeting), 'targets Bangladesh + women');
     ok(/"page_id":"555000"/.test(cre.body.object_story_spec) && cre.body.object_story_spec.includes('shop.example.com'), 'creative uses the Page + destination link');
     ok(ad.body.status === 'PAUSED', 'ad created PAUSED');
+
+    ok(/campaign_id=\{\{campaign\.id\}\}/.test(cre.body.url_tags || ''), 'creative tags clicks with the campaign id (ROAS matching)');
+
+    // USD ad account: a ৳ budget must be converted, never sent as dollars.
+    __clearAdAccountInfoCache(); global.__metaCur = 'USD';
+    const g3 = stubGraph();
+    let refused = '';
+    try { await createLaunch(A._id, PLAN, { productId: product._id }); } catch (e) { refused = e.message; } finally { g3.restore(); }
+    ok(/billed in USD/.test(refused) && !g3.calls.some((c) => /\/adsets$/.test(c.path)), 'USD account without a taka rate → refused, nothing created');
+    await saveMetaConfig(A._id, { bdtRate: '120' });
+    invalidateSettingsCache();
+    const g4 = stubGraph();
+    let usd;
+    try { usd = await createLaunch(A._id, PLAN, { productId: product._id }); } finally { g4.restore(); }
+    const set4 = g4.calls.find((c) => /\/adsets$/.test(c.path));
+    ok(set4.body.daily_budget === '250' && usd.currency === 'USD' && usd.budgetNative === 2.5 && usd.dailyBudget === 300, '৳300 at ৳120/$ → $2.50/day (250 cents)');
+    __clearAdAccountInfoCache(); global.__metaCur = undefined;
 
     // NONE of the create calls ever set ACTIVE.
     ok(!g.calls.some((c) => c.body.status === 'ACTIVE'), 'create never sets ACTIVE');

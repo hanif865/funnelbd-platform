@@ -46,6 +46,7 @@ export async function getMetaSettings(req, res, next) {
       adAccountId: cfg.adAccountId,
       pageId: cfg.pageId,
       pixelId: cfg.pixelId,
+      bdtRate: cfg.bdtRate,
       accessToken: mask(cfg.accessToken),
       accessTokenSet: !!cfg.accessToken,
     });
@@ -58,8 +59,8 @@ export async function getMetaSettings(req, res, next) {
 export async function updateMetaSettings(req, res, next) {
   try {
     const b = req.body || {};
-    const cfg = await saveMetaConfig(acct(req), { accessToken: b.accessToken, adAccountId: b.adAccountId, pageId: b.pageId, pixelId: b.pixelId });
-    res.json({ ok: true, connected: metaConnected(cfg), canCreate: metaCanCreate(cfg), adAccountId: cfg.adAccountId, pageId: cfg.pageId, pixelId: cfg.pixelId, accessToken: mask(cfg.accessToken), accessTokenSet: !!cfg.accessToken });
+    const cfg = await saveMetaConfig(acct(req), { accessToken: b.accessToken, adAccountId: b.adAccountId, pageId: b.pageId, pixelId: b.pixelId, bdtRate: b.bdtRate });
+    res.json({ ok: true, connected: metaConnected(cfg), canCreate: metaCanCreate(cfg), adAccountId: cfg.adAccountId, pageId: cfg.pageId, pixelId: cfg.pixelId, bdtRate: cfg.bdtRate, accessToken: mask(cfg.accessToken), accessTokenSet: !!cfg.accessToken });
   } catch (err) {
     next(err);
   }
@@ -69,7 +70,9 @@ export async function updateMetaSettings(req, res, next) {
 export async function listCampaigns(req, res, next) {
   try {
     const campaigns = await svcListCampaigns(acct(req));
-    res.json({ campaigns });
+    const cfg = await getMetaConfig(acct(req));
+    const currency = campaigns.find((c) => c.currency)?.currency || '';
+    res.json({ campaigns, currency, bdtRate: currency && currency !== 'BDT' ? cfg.bdtRate : 1 });
   } catch (err) {
     if (err instanceof MetaError) return res.status(err.message.includes('not connected') ? 400 : 502).json({ error: err.message });
     next(err);

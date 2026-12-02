@@ -22,6 +22,15 @@ function roasColor(r) {
   return '#dc2626';
 }
 const roasText = (r) => (r == null ? '—' : r.toFixed(2) + '×');
+const CUR_SYMBOL = { USD: '$', BDT: '৳', EUR: '€', GBP: '£', INR: '₹' };
+/** Amount in the ad account's own currency ($12.40, ৳500…). */
+function cur(amount, currency) {
+  const v = Number(amount) || 0;
+  if (!currency || currency === 'BDT') return money(Math.round(v));
+  const sym = CUR_SYMBOL[currency];
+  const txt = v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return sym ? sym + txt : txt + ' ' + currency;
+}
 
 // Read-only spend + ROAS report with an AI analyst box. Joins Meta campaign
 // spend to FunnelBD order revenue (matched via tracking.campaignId). No action
@@ -85,7 +94,7 @@ function AdsReport() {
       {report && (
         <>
           <div className="stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))', gap: 12, margin: '12px 0 16px' }}>
-            <div className="card" style={{ padding: 14 }}><div className="muted" style={{ fontSize: '.8rem' }}>Spend</div><div style={{ fontSize: '1.35rem', fontWeight: 700 }}>{money(Math.round(t.spend))}</div></div>
+            <div className="card" style={{ padding: 14 }}><div className="muted" style={{ fontSize: '.8rem' }}>Spend</div><div style={{ fontSize: '1.35rem', fontWeight: 700 }}>{report.needsRate ? cur(t.spendNative, report.currency) : money(Math.round(t.spend))}</div>{report.currency && report.currency !== 'BDT' && <div className="muted" style={{ fontSize: '.75rem' }}>{cur(t.spendNative, report.currency)} billed{report.bdtRate ? ` · ৳${report.bdtRate}/${report.currency}` : ''}</div>}</div>
             <div className="card" style={{ padding: 14 }}><div className="muted" style={{ fontSize: '.8rem' }}>Orders (from ads)</div><div style={{ fontSize: '1.35rem', fontWeight: 700 }}>{num(t.attributedOrders)}</div><div className="muted" style={{ fontSize: '.75rem' }}>{num(t.allOrders)} total · {num(t.unattributedOrders)} untagged</div></div>
             <div className="card" style={{ padding: 14 }}><div className="muted" style={{ fontSize: '.8rem' }}>ROAS (placed)</div><div style={{ fontSize: '1.35rem', fontWeight: 700, color: roasColor(t.attributedRoas) }}>{roasText(t.attributedRoas)}</div><div className="muted" style={{ fontSize: '.75rem' }}>blended {roasText(t.blendedRoas)}</div></div>
             <div className="card" style={{ padding: 14 }}><div className="muted" style={{ fontSize: '.8rem' }}>ROAS (delivered)</div><div style={{ fontSize: '1.35rem', fontWeight: 700, color: roasColor(t.attributedDeliveredRoas) }}>{roasText(t.attributedDeliveredRoas)}</div><div className="muted" style={{ fontSize: '.75rem' }}>realised COD cash</div></div>
@@ -105,7 +114,7 @@ function AdsReport() {
                     <tr key={r.id}>
                       <td className="cell-strong">{r.name}</td>
                       <td><Pill color={r.status === 'ACTIVE' ? '#10b981' : '#6b7280'} small>{r.status}</Pill></td>
-                      <td className="num">{money(Math.round(r.spend))}</td>
+                      <td className="num">{report.needsRate ? cur(r.spendNative, report.currency) : money(Math.round(r.spend))}</td>
                       <td className="num">{num(r.orders)}</td>
                       <td className="num">{money(r.revenue)}</td>
                       <td className="num">{money(r.deliveredRevenue)}</td>
@@ -201,7 +210,8 @@ function AdCreate({ cfg, onConfigure }) {
   }
 
   async function activate(l) {
-    if (!window.confirm(`Activate "${l.name}"?\n\nThis starts spending about ৳${l.dailyBudget}/day on Meta until you pause it.`)) return;
+    const native = l.currency && l.currency !== 'BDT' && l.budgetNative ? ` (= ${cur(l.budgetNative, l.currency)} on your ${l.currency} ad account)` : '';
+    if (!window.confirm(`Activate "${l.name}"?\n\nThis starts spending about ৳${l.dailyBudget}/day${native} on Meta until you pause it.`)) return;
     setBusyId(l._id); setMsg(null);
     try {
       const d = await api(`/meta/ads/launch/${l._id}/activate`, { method: 'POST' });
@@ -303,7 +313,7 @@ function AdCreate({ cfg, onConfigure }) {
                   <tr key={l._id}>
                     <td className="cell-strong">{l.name}{l.error ? <div className="muted" style={{ fontSize: '.75rem', color: '#dc2626' }}>{l.error}</div> : null}</td>
                     <td><Pill color={LAUNCH_COLOR[l.status] || '#6b7280'} small>{l.status}</Pill></td>
-                    <td className="num">{money(l.dailyBudget)}</td>
+                    <td className="num">{money(l.dailyBudget)}{l.currency && l.currency !== 'BDT' && l.budgetNative ? <div className="muted" style={{ fontSize: '.75rem' }}>{cur(l.budgetNative, l.currency)}</div> : null}</td>
                     <td className="muted">{new Date(l.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</td>
                     <td>
                       {l.status === 'paused' && <button className="btn-primary sm" disabled={busyId === l._id} onClick={() => activate(l)}>{busyId === l._id ? '…' : 'Activate'}</button>}
@@ -327,8 +337,9 @@ function AdCreate({ cfg, onConfigure }) {
 export default function MetaAds() {
   const [cfg, setCfg] = useState(null);
   const [showSettings, setShowSettings] = useState(false);
-  const [form, setForm] = useState({ accessToken: '', adAccountId: '', pageId: '', pixelId: '' });
+  const [form, setForm] = useState({ accessToken: '', adAccountId: '', pageId: '', pixelId: '', bdtRate: '' });
   const [campaigns, setCampaigns] = useState([]);
+  const [acctCur, setAcctCur] = useState({ currency: '', bdtRate: 1 });
   const [loadingC, setLoadingC] = useState(false);
   const [msg, setMsg] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -336,13 +347,13 @@ export default function MetaAds() {
   const loadCfg = useCallback(async () => {
     const d = await api('/meta');
     setCfg(d);
-    setForm((f) => ({ ...f, adAccountId: d.adAccountId || '', pageId: d.pageId || '', pixelId: d.pixelId || '' }));
+    setForm((f) => ({ ...f, adAccountId: d.adAccountId || '', pageId: d.pageId || '', pixelId: d.pixelId || '', bdtRate: d.bdtRate ? String(d.bdtRate) : '' }));
     return d;
   }, []);
 
   const loadCampaigns = useCallback(async () => {
     setLoadingC(true); setMsg(null);
-    try { setCampaigns((await api('/meta/campaigns')).campaigns || []); }
+    try { const d = await api('/meta/campaigns'); setCampaigns(d.campaigns || []); setAcctCur({ currency: d.currency || '', bdtRate: d.bdtRate || 0 }); }
     catch (e) { setMsg({ ok: false, text: e.message }); setCampaigns([]); }
     finally { setLoadingC(false); }
   }, []);
@@ -407,9 +418,16 @@ export default function MetaAds() {
             <div className="fld"><label>Pixel id <span className="muted">(optional — enables purchase optimisation)</span></label>
               <input placeholder="1234567890" value={form.pixelId} onChange={(e) => setForm({ ...form, pixelId: e.target.value })} />
             </div>
+            <div className="fld"><label>Taka per 1 {acctCur.currency && acctCur.currency !== 'BDT' ? acctCur.currency : 'USD'} <span className="muted">(only if your ad account is billed in dollars — what your bank charges, e.g. 125)</span></label>
+              <input type="number" min="1" step="0.01" placeholder="125" value={form.bdtRate} onChange={(e) => setForm({ ...form, bdtRate: e.target.value })} />
+            </div>
           </div>
           <div className="save-bar"><button className="btn-primary" onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save & connect'}</button></div>
         </div>
+      )}
+
+      {cfg.connected && acctCur.currency && acctCur.currency !== 'BDT' && !acctCur.bdtRate && (
+        <Notice type="err">Your ad account is billed in {acctCur.currency}. Open <b>Connection</b> and set “Taka per 1 {acctCur.currency}” — without it ROAS can’t be worked out and new ads can’t be created (a ৳ budget would otherwise be read as {acctCur.currency}).</Notice>
       )}
 
       {cfg.connected && (
@@ -418,7 +436,7 @@ export default function MetaAds() {
           <div className="table-wrap">
             <table className="table">
               <thead>
-                <tr><th>Campaign</th><th>Status</th><th>Objective</th><th className="num">Daily budget</th><th className="num">Spend (7d)</th><th className="num">Impressions</th><th className="num">Clicks</th><th>Action</th></tr>
+                <tr><th>Campaign</th><th>Status</th><th>Objective</th><th className="num">Daily budget</th><th className="num">Spend (7 days incl. today)</th><th className="num">Impressions</th><th className="num">Clicks</th><th>Action</th></tr>
               </thead>
               <tbody>
                 {campaigns.map((c) => (
@@ -426,8 +444,8 @@ export default function MetaAds() {
                     <td className="cell-strong">{c.name}</td>
                     <td><Pill color={c.status === 'ACTIVE' ? '#10b981' : '#6b7280'} small>{c.status}</Pill></td>
                     <td className="muted">{(c.objective || '').replace(/^OUTCOME_/, '')}</td>
-                    <td className="num">{c.dailyBudget != null ? money(c.dailyBudget) : '—'}</td>
-                    <td className="num">{money(c.spend)}</td>
+                    <td className="num">{c.dailyBudget != null ? <>{cur(c.dailyBudget, c.currency)}{c.budgetLevel === 'adset' && <div className="muted" style={{ fontSize: '.72rem' }}>set on ad sets</div>}</> : '—'}</td>
+                    <td className="num">{cur(c.spend, c.currency)}{c.currency && c.currency !== 'BDT' && acctCur.bdtRate > 0 && <div className="muted" style={{ fontSize: '.72rem' }}>≈ {money(Math.round(c.spend * acctCur.bdtRate))}</div>}</td>
                     <td className="num">{num(c.impressions)}</td>
                     <td className="num">{num(c.clicks)}</td>
                     <td>

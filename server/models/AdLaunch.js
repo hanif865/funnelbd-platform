@@ -22,8 +22,9 @@ const adLaunchSchema = new mongoose.Schema(
 
     objective: { type: String, default: '' },
     optimizationGoal: { type: String, default: '' },
-    dailyBudget: { type: Number, default: 0 }, // account currency, major units (what the user saw)
-    currency: { type: String, default: '' },
+    dailyBudget: { type: Number, default: 0 }, // TAKA per day (what the user entered)
+    currency: { type: String, default: '' }, // ad account currency at creation
+    budgetNative: { type: Number, default: 0 }, // daily budget actually sent to Meta, in `currency`
     destinationUrl: { type: String, default: '' },
 
     // Snapshot of the approved plan (audit — what the human signed off on).
