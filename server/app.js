@@ -104,8 +104,15 @@ export function createApp() {
   // React admin panel (built). Served at /admin with SPA fallback.
   const adminDist = path.join(ROOT, 'admin-panel', 'dist');
   if (fs.existsSync(adminDist)) {
-    app.use('/admin', express.static(adminDist));
-    app.get(/^\/admin(\/.*)?$/, (req, res) => res.sendFile(path.join(adminDist, 'index.html')));
+    app.use('/admin', express.static(adminDist, {
+      // The service worker, manifest and app shell must never be served stale —
+      // a cached old sw.js / index.html keeps phones on an old panel.
+      setHeaders(res, file) {
+        if (/(sw\.js|manifest\.webmanifest|index\.html)$/.test(file)) res.setHeader('Cache-Control', 'no-cache');
+        if (/manifest\.webmanifest$/.test(file)) res.setHeader('Content-Type', 'application/manifest+json');
+      },
+    }));
+    app.get(/^\/admin(\/.*)?$/, (req, res) => { res.setHeader('Cache-Control', 'no-cache'); res.sendFile(path.join(adminDist, 'index.html')); });
   } else {
     app.get(/^\/admin(\/.*)?$/, (req, res) =>
       res

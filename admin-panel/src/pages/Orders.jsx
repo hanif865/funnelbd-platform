@@ -96,8 +96,36 @@ export default function Orders() {
       <Notice type="ok">{msg}</Notice>
       <Notice type="err">{error}</Notice>
 
+      {!loading && orders.length > 0 && (
+        // Phone view: one tappable card per order (the table below is for wider screens).
+        <ul className="m-list">
+          {orders.map((o) => (
+            <li key={o._id} className={'m-card' + (sel.has(o._id) ? ' is-sel' : '')} onClick={() => navigate('/orders/' + o._id)}>
+              <div className="m-card-top">
+                <label className="m-check" onClick={(e) => e.stopPropagation()}><input type="checkbox" checked={sel.has(o._id)} onChange={() => toggle(o._id)} aria-label={'Select order ' + o.orderNumber} /></label>
+                <span className="cell-strong">#{o.orderNumber}</span>
+                <StatusPill status={o.status} />
+                <span className="m-card-total">{money(o.total)}</span>
+              </div>
+              <div className="m-card-name">{o.customer?.name}</div>
+              <div className="m-card-meta">
+                <span>{o.offerTitle} ×{o.quantity}</span>
+                {multi && nameOf(o.productId) && <Pill color="#7c3aed" small>{nameOf(o.productId)}</Pill>}
+                {o.variantSummary && <Pill color="#2563eb" small>{o.variantSummary}</Pill>}
+                {o.orderCall?.response && <CallResponse call={o.orderCall} />}
+              </div>
+              <div className="m-card-foot">
+                <a className="m-call" href={'tel:' + (o.customer?.phone || '')} onClick={(e) => e.stopPropagation()}><Icon name="phone" size={14} /> {o.customer?.phone}</a>
+                <span className="muted">{fmtDate(o.createdAt)}</span>
+              </div>
+              {o.courier?.trackingCode && <div className="m-card-meta"><Icon name="truck" size={14} /> <span className="ok-text">{o.courier.trackingCode}</span></div>}
+            </li>
+          ))}
+        </ul>
+      )}
+
       {loading ? <p className="muted">Loading…</p> : orders.length === 0 ? <p className="muted">No orders.</p> : (
-        <div className="table-wrap">
+        <div className="table-wrap m-hide">
           <table className="table">
             <thead>
               <tr>

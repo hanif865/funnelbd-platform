@@ -1,3 +1,4 @@
+import { getPush, subscribePush, unsubscribePush, testPush } from '../controllers/push.controller.js';
 import { Router } from 'express';
 import { requireAdmin, requireAdminToken, requireRole } from '../middlewares/auth.js';
 import { getHealth } from '../controllers/system.controller.js';
@@ -132,6 +133,12 @@ router.post('/logout', logout);
 router.post('/signup', rateLimit({ windowMs: 60 * 60 * 1000, max: 10, message: 'Too many signups — try again later.' }), signup);
 router.get('/signup/check', checkSubdomain);
 router.get('/me', requireAdmin, me);
+
+// Push notifications (PWA) — every role can turn alerts on for their device.
+router.get('/push', requireAdmin, getPush);
+router.post('/push/subscribe', requireAdmin, subscribePush);
+router.post('/push/unsubscribe', requireAdmin, unsubscribePush);
+router.post('/push/test', requireAdmin, testPush);
 
 // ── Dashboard ────────────────────────────────────────
 router.get('/dashboard', requireAdmin, getDashboard);

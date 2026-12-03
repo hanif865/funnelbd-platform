@@ -1,4 +1,5 @@
-import { NavLink, Outlet } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../auth.jsx';
 import { useFunnel } from '../funnel.jsx';
 import { getImpersonate, setImpersonate } from '../api.js';
@@ -37,6 +38,7 @@ const NAV = [
       { to: '/meta-ads', label: 'Meta Ads', icon: 'megaphone', adminOnly: true },
       { to: '/tracking', label: 'Tracking', icon: 'chart', adminOnly: true },
       { to: '/settings', label: 'Settings', icon: 'settings', adminOnly: true },
+      { to: '/notifications', label: 'Notifications', icon: 'bell' },
       { to: '/system', label: 'System status', icon: 'pulse', badge: 'errors' },
     ],
   },
@@ -86,16 +88,30 @@ export default function Layout() {
     window.location.href = '/admin/accounts';
   }
 
+  // Phone layout: the sidebar becomes a slide-in drawer + a bottom tab bar.
+  const [drawer, setDrawer] = useState(false);
+  const loc = useLocation();
+  useEffect(() => { setDrawer(false); }, [loc.pathname]);
+  useEffect(() => {
+    document.body.classList.toggle('no-scroll', drawer);
+    if (!drawer) return undefined;
+    const onKey = (e) => { if (e.key === 'Escape') setDrawer(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [drawer]);
+
   const nav = isSuperadmin
     ? [{ section: 'Platform', items: [{ to: '/accounts', label: 'Accounts', icon: 'users' }, { to: '/platform-ai', label: 'AI settings', icon: 'sparkles' }] }, ...NAV]
     : NAV;
 
   return (
-    <div className="shell">
-      <aside className="sidebar">
+    <div className={'shell' + (drawer ? ' drawer-open' : '')}>
+      <div className="drawer-scrim" onClick={() => setDrawer(false)} aria-hidden="true" />
+      <aside className="sidebar" aria-label="Main menu">
         <div className="brand">
           <div className="logo-mark">F</div>
           <span>FunnelBD</span>
+          <button className="drawer-close" onClick={() => setDrawer(false)} aria-label="Close menu"><Icon name="x" size={18} /></button>
         </div>
         <nav>
           {nav.map((group) => {
@@ -115,12 +131,23 @@ export default function Layout() {
             );
           })}
         </nav>
-        <div className="sidebar-foot">FunnelBD admin</div>
+        <div className="sidebar-foot">
+          <div className="drawer-user">
+            <div className="avatar">{initials(admin?.name)}</div>
+            <div><div className="user-name">{admin?.name}</div><div className="user-role">{admin?.role}</div></div>
+          </div>
+          <button className="btn-ghost sm drawer-logout" onClick={logout}><Icon name="logout" size={16} /> Log out</button>
+          <span className="sidebar-foot-text">FunnelBD admin</span>
+        </div>
       </aside>
 
       <div className="main">
         <header className="topbar">
-          <div className="topbar-title">Admin panel</div>
+          <button className="menu-btn" onClick={() => setDrawer(true)} aria-label="Open menu">
+            <Icon name="menu" size={20} />
+            {badgeCount > 0 && <span className="menu-dot" />}
+          </button>
+          <div className="topbar-title"><span className="topbar-brand"><span className="logo-mark sm">F</span></span><span className="topbar-text">Admin panel</span></div>
           <FunnelSwitcher />
           <div className="user">
             <div className="avatar">{initials(admin?.name)}</div>
@@ -144,6 +171,15 @@ export default function Layout() {
           <Outlet />
         </main>
       </div>
+
+      {/* Phone bottom tab bar — the four places used most, plus the full menu. */}
+      <nav className="tabbar" aria-label="Quick menu">
+        <NavLink to="/orders" className="tb-item"><Icon name="orders" size={20} /><span>Orders</span></NavLink>
+        <NavLink to="/incomplete" className="tb-item"><Icon name="clock" size={20} /><span>Incomplete</span></NavLink>
+        <NavLink to="/dashboard" className="tb-item"><Icon name="dashboard" size={20} /><span>Dashboard</span></NavLink>
+        <NavLink to="/notifications" className="tb-item"><Icon name="bell" size={20} /><span>Alerts</span></NavLink>
+        <button className="tb-item" onClick={() => setDrawer(true)}><Icon name="menu" size={20} /><span>Menu</span>{badgeCount > 0 && <span className="tb-dot" />}</button>
+      </nav>
     </div>
   );
 }

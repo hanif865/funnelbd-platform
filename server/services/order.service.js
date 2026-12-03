@@ -1,3 +1,4 @@
+import { notifyNewOrder } from './push.service.js';
 import { nanoid } from 'nanoid';
 import { Order, Counter, IncompleteOrder } from '../models/index.js';
 import { getSettings, getFunnelSetting } from './settings.service.js';
@@ -244,6 +245,9 @@ export async function createOrder(payload, meta = {}) {
   // — not just the current session's — so an abandoned checkout from an earlier
   // visit (a different session/cookie, same number) can't show up in both the
   // Incomplete list and Orders at once. Fire-and-forget; never blocks the order.
+  // Push "new order" to the account's phones/desktops (PWA). Never blocks.
+  notifyNewOrder(order).catch(() => {});
+
   if (customer.phone) {
     IncompleteOrder.updateMany(
       { accountId, phone: customer.phone, status: { $in: ['new', 'called'] } },

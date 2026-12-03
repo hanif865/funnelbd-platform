@@ -14,3 +14,4 @@ export { Account, ACCOUNT_STATUSES } from './Account.js';
 export { Domain, DOMAIN_TYPES } from './Domain.js';
 export { AdLaunch, AD_LAUNCH_STATUSES } from './AdLaunch.js';
 export { Media } from './Media.js';
+export { PushSubscription } from './PushSubscription.js';

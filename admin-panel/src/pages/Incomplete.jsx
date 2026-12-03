@@ -81,7 +81,35 @@ export default function Incomplete() {
       ) : items.length === 0 ? (
         <p className="muted">No incomplete orders.</p>
       ) : (
-        <div className="table-wrap">
+        <>
+        <ul className="m-list">
+          {items.map((it) => (
+            <li key={it._id} className="m-card" style={{ cursor: 'default' }}>
+              <div className="m-card-top">
+                <span className="cell-strong">{it.data?.name || 'No name'}</span>
+                <Pill color={INC_COLOR[it.status]} small>{INC_STATUS[it.status]}</Pill>
+                <span className="m-card-total muted" style={{ fontWeight: 500, fontSize: '.8rem' }}>{timeAgo(it.lastActivityAt)}</span>
+              </div>
+              <div className="m-card-meta">
+                <span>{it.offerId?.title || '—'}</span>
+                {multi && nameOf(it.productId) && <Pill color="#7c3aed" small>{nameOf(it.productId)}</Pill>}
+                {it.data?.exitReason && <Pill color="#d97706" small>Reason: {it.data.exitReason}</Pill>}
+              </div>
+              <div className="m-card-foot">
+                {it.phoneValid ? <a className="m-call" href={'tel:' + it.phone}><Icon name="phone" size={14} /> {it.phone}</a> : <span className="muted">Phone incomplete</span>}
+                {it.phoneValid && <a className="btn-ghost sm" href={waLink(it.phone)} target="_blank" rel="noreferrer" title="WhatsApp"><Icon name="chat" size={15} /></a>}
+              </div>
+              <div className="m-card-actions">
+                {it.phoneValid && <button className="btn-ghost sm" onClick={() => followUp(it._id)}>SMS</button>}
+                <button className="btn-ghost sm" onClick={() => setConvert(it)}>Convert</button>
+                <select className="mini-select" value={it.status} onChange={(e) => setStatusOf(it._id, e.target.value)}>
+                  {Object.entries(INC_STATUS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                </select>
+              </div>
+            </li>
+          ))}
+        </ul>
+        <div className="table-wrap m-hide">
           <table className="table">
             <thead>
               <tr><th>Name</th>{multi && <th>Funnel</th>}<th>Phone</th><th>Offer</th><th>When</th><th>Status</th><th>Actions</th></tr>
@@ -130,6 +158,7 @@ export default function Incomplete() {
             </tbody>
           </table>
         </div>
+        </>
       )}
 
       {convert && <ConvertModal item={convert} onClose={() => setConvert(null)} onDone={() => { setConvert(null); load(); }} />}

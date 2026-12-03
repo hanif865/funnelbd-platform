@@ -25,6 +25,7 @@ const Builder = lazy(() => import('./pages/Builder.jsx'));
 const PageBuilder = lazy(() => import('./pages/PageBuilder.jsx'));
 import Dashboard from './pages/Dashboard.jsx';
 import System from './pages/System.jsx';
+import Notifications from './pages/Notifications.jsx';
 
 function Protected({ children }) {
   const { admin, loading } = useAuth();
@@ -67,6 +68,7 @@ export default function App() {
         <Route path="/tracking" element={<Tracking />} />
         <Route path="/settings" element={<Settings />} />
         <Route path="/system" element={<System />} />
+        <Route path="/notifications" element={<Notifications />} />
         {/* Phase 4: Dashboard mounts here later. */}
       </Route>
       <Route path="*" element={<Navigate to="/orders" replace />} />
