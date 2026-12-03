@@ -1,7 +1,7 @@
 /* SafeCommerce admin service worker — installable app + new-order push alerts.
  * Network-first for pages (never a stale panel), cache-first only for the
  * content-hashed /admin/assets/ files. The API is never cached. */
-const CACHE = 'sc-admin-v2';
+const CACHE = 'sc-admin-v3';
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (event) => {
@@ -46,15 +46,22 @@ self.addEventListener('push', (event) => {
   let data = {};
   try { data = event.data ? event.data.json() : {}; } catch { data = { title: 'SafeCommerce', body: event.data ? event.data.text() : '' }; }
   const title = data.title || 'SafeCommerce';
-  event.waitUntil(self.registration.showNotification(title, {
+  event.waitUntil((async () => {
+    // An open panel plays the order sound itself (web notifications can't pick a sound).
+    const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const w of wins) w.postMessage({ type: 'push', tag: data.tag || '', title });
+    await self.registration.showNotification(title, {
     body: data.body || '',
     icon: '/admin/icon-192.png',
     badge: '/admin/badge-96.png',
     tag: data.tag || undefined,
     renotify: !!data.tag,
-    vibrate: [200, 100, 200],
+    vibrate: [120, 60, 120, 60, 400],
+    silent: false,
+    timestamp: Date.now(),
     data: { url: data.url || '/admin/orders' },
-  }));
+    });
+  })());
 });
 
 self.addEventListener('notificationclick', (event) => {
