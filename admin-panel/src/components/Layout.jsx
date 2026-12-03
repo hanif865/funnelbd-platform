@@ -109,8 +109,8 @@ export default function Layout() {
       <div className="drawer-scrim" onClick={() => setDrawer(false)} aria-hidden="true" />
       <aside className="sidebar" aria-label="Main menu">
         <div className="brand">
-          <div className="logo-mark">F</div>
-          <span>FunnelBD</span>
+          <img className="logo-img" src="/admin/icon-192.png" alt="" />
+          <span className="brand-name">Safe<b>Commerce</b></span>
           <button className="drawer-close" onClick={() => setDrawer(false)} aria-label="Close menu"><Icon name="x" size={18} /></button>
         </div>
         <nav>
@@ -137,7 +137,7 @@ export default function Layout() {
             <div><div className="user-name">{admin?.name}</div><div className="user-role">{admin?.role}</div></div>
           </div>
           <button className="btn-ghost sm drawer-logout" onClick={logout}><Icon name="logout" size={16} /> Log out</button>
-          <span className="sidebar-foot-text">FunnelBD admin</span>
+          <span className="sidebar-foot-text">SafeCommerce</span>
         </div>
       </aside>
 
@@ -147,7 +147,7 @@ export default function Layout() {
             <Icon name="menu" size={20} />
             {badgeCount > 0 && <span className="menu-dot" />}
           </button>
-          <div className="topbar-title"><span className="topbar-brand"><span className="logo-mark sm">F</span></span><span className="topbar-text">Admin panel</span></div>
+          <div className="topbar-title"><span className="topbar-brand"><img className="logo-img sm" src="/admin/icon-192.png" alt="SafeCommerce" /></span><span className="topbar-text">Admin panel</span></div>
           <FunnelSwitcher />
           <div className="user">
             <div className="avatar">{initials(admin?.name)}</div>

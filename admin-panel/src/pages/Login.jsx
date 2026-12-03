@@ -51,7 +51,7 @@ export default function Login() {
   return (
     <div className="center-screen">
       <form className="login-card" onSubmit={onSubmit}>
-        <h1 className="login-brand"><span className="logo-mark">F</span> FunnelBD</h1>
+        <h1 className="login-brand"><img className="login-logo" src="/admin/logo-full.png" alt="SafeCommerce" /></h1>
         <p className="login-sub">{isSignup ? 'Create your store account' : 'Sign in to the admin panel'}</p>
 
         <div className="tabs" style={{ marginBottom: 16 }}>

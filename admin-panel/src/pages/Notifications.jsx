@@ -56,12 +56,12 @@ export default function Notifications() {
             <ol>
               <li>Open this page in <b>Safari</b>.</li>
               <li>Tap the <b>Share</b> button, then <b>Add to Home Screen</b>.</li>
-              <li>Open <b>FunnelBD</b> from the home screen and come back to this page to turn alerts on.</li>
+              <li>Open <b>SafeCommerce</b> from the home screen and come back to this page to turn alerts on.</li>
             </ol>
           </div>
         ) : installable ? (
           <>
-            <p className="muted" style={{ marginTop: 0 }}>Add FunnelBD to your home screen / desktop — it opens like an app, full screen.</p>
+            <p className="muted" style={{ marginTop: 0 }}>Add SafeCommerce to your home screen / desktop — it opens like an app, full screen.</p>
             <button className="btn-primary" onClick={() => run(promptInstall, 'Installing…')} disabled={busy}><Icon name="download" size={16} /> Install app</button>
           </>
         ) : (

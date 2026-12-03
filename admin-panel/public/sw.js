@@ -1,7 +1,7 @@
-/* FunnelBD admin service worker — installable app + new-order push alerts.
+/* SafeCommerce admin service worker — installable app + new-order push alerts.
  * Network-first for pages (never a stale panel), cache-first only for the
  * content-hashed /admin/assets/ files. The API is never cached. */
-const CACHE = 'fbd-admin-v1';
+const CACHE = 'sc-admin-v2';
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (event) => {
@@ -44,8 +44,8 @@ self.addEventListener('fetch', (event) => {
 
 self.addEventListener('push', (event) => {
   let data = {};
-  try { data = event.data ? event.data.json() : {}; } catch { data = { title: 'FunnelBD', body: event.data ? event.data.text() : '' }; }
-  const title = data.title || 'FunnelBD';
+  try { data = event.data ? event.data.json() : {}; } catch { data = { title: 'SafeCommerce', body: event.data ? event.data.text() : '' }; }
+  const title = data.title || 'SafeCommerce';
   event.waitUntil(self.registration.showNotification(title, {
     body: data.body || '',
     icon: '/admin/icon-192.png',

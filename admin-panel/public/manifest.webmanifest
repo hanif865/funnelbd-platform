@@ -1,6 +1,6 @@
 {
-  "name": "FunnelBD Admin",
-  "short_name": "FunnelBD",
+  "name": "SafeCommerce",
+  "short_name": "SafeCommerce",
   "description": "Orders, funnels and alerts for your store.",
   "id": "/admin/",
   "start_url": "/admin/orders",

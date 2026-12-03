@@ -1,4 +1,4 @@
-/* FunnelBD admin — design tokens */
+/* SafeCommerce admin — design tokens */
 :root {
   --brand: #e11d48;
   --brand-600: #be123c;
@@ -93,6 +93,11 @@ textarea { resize: vertical; }
 .login-sub { text-align: center; color: var(--muted); margin: 0 0 18px; }
 .login-card .lbl { margin-top: 10px; }
 .login-card .btn-primary { margin-top: 18px; padding: 11px; }
+.logo-img { width: 32px; height: 32px; border-radius: 9px; background: #fff; flex-shrink: 0; display: block; }
+.logo-img.sm { width: 28px; height: 28px; border-radius: 8px; box-shadow: 0 0 0 1px var(--line); }
+.brand-name { white-space: nowrap; }
+.brand-name b { color: #4ade80; font-weight: inherit; }
+.login-logo { display: block; width: min(280px, 82%); height: auto; margin: 0 auto 4px; }
 .logo-mark { width: 30px; height: 30px; border-radius: 9px; background: linear-gradient(135deg, #fb7185, var(--brand)); color: #fff; display: grid; place-items: center; font-weight: 800; font-size: .95rem; flex-shrink: 0; }
 
 /* ── Shell ───────────────────────────────────────────── */
