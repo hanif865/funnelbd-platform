@@ -95,9 +95,52 @@ const orderSchema = new mongoose.Schema(
       // Visitor location by IP (Cloudflare) — fallback when the address has no district.
       geoCity: { type: String, default: '' },
       geoRegion: { type: String, default: '' },
+      geoCountry: { type: String, default: '' }, // 2-letter, lowercase (Cloudflare)
+      fillMs: { type: Number, default: null }, // first form touch → submit
+      webdriver: { type: Boolean, default: false }, // automated browser flag
+      // Device fingerprint (fake-order protection): deviceId = stored on the
+      // device; fpBrowser = same browser even in incognito / cleared cookies;
+      // fpDevice = same hardware across browsers (matched with the network).
+      deviceId: { type: String, default: '' },
+      fpBrowser: { type: String, default: '' },
+      fpDevice: { type: String, default: '' },
+      net: { type: String, default: '' }, // network prefix of the IP (/24 or /64)
       eventId: { type: String, default: '' }, // shared browser+server Purchase dedup id
       externalId: { type: String, default: '' }, // raw session id (hashed at send time)
       gaClientId: { type: String, default: '' }, // GA4 _ga client id for MP stitching
+    },
+
+    // Where the customer is, from the typed address (else the delivery zone).
+    area: {
+      district: { type: String, default: '' },
+      division: { type: String, default: '' },
+    },
+    // Fake-order risk at order time (see risk.service). Never changes status.
+    risk: {
+      score: { type: Number, default: 0 },
+      level: { type: String, default: '' }, // low | medium | high ('' = not scored)
+      reasons: { type: [String], default: [] },
+      courierPts: { type: Number, default: 0 }, // part of score from courierCheck
+    },
+    // Courier-wide parcel history for this number (SafeCommerce Courier API).
+    courierCheck: {
+      type: new mongoose.Schema({
+        ok: Boolean,
+        total: Number,
+        delivered: Number,
+        cancelled: Number,
+        ratio: Number, // % delivered
+        level: String, // safe | medium | high | new | unknown
+        badge: String,
+        advice: String,
+        couriers: [{ _id: false, name: String, total: Number, delivered: Number, cancelled: Number, ratio: Number }],
+        remaining: Number,
+        code: String,
+        error: String,
+        lastError: String,
+        checkedAt: Date,
+      }, { _id: false }),
+      default: undefined,
     },
 
     // Attribution source bucket derived from utm/click ids for dashboard.
@@ -130,6 +173,10 @@ orderSchema.index({ 'customer.phone': 1, createdAt: -1 });
 orderSchema.index({ status: 1, createdAt: -1 });
 orderSchema.index({ 'orderCall.token': 1 }, { sparse: true });
 orderSchema.index({ createdAt: -1 });
+orderSchema.index({ accountId: 1, 'tracking.ip': 1, createdAt: -1 });
+orderSchema.index({ accountId: 1, 'tracking.deviceId': 1 }, { partialFilterExpression: { 'tracking.deviceId': { $gt: '' } } });
+orderSchema.index({ accountId: 1, 'tracking.fpBrowser': 1 }, { partialFilterExpression: { 'tracking.fpBrowser': { $gt: '' } } });
+orderSchema.index({ accountId: 1, 'tracking.fpDevice': 1 }, { partialFilterExpression: { 'tracking.fpDevice': { $gt: '' } } });
 
 export const Order = mongoose.model('Order', orderSchema);
 export default Order;

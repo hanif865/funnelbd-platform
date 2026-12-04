@@ -6,6 +6,7 @@ import { StatusPill, CallResponse, Pill, Notice } from '../components/ui.jsx';
 import Icon from '../components/Icon.jsx';
 import { useAuth } from '../auth.jsx';
 import { FunnelFilter, useFunnel } from '../funnel.jsx';
+import { RiskPill, CourierPill, areaText } from '../risk.jsx';
 
 export default function Orders() {
   const navigate = useNavigate();
@@ -15,7 +16,7 @@ export default function Orders() {
   const [data, setData] = useState({ orders: [], pagination: {}, statusCounts: {} });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [filters, setFilters] = useState({ status: '', search: '', source: '', funnel: '', page: 1 });
+  const [filters, setFilters] = useState({ status: '', search: '', source: '', funnel: '', risk: '', page: 1 });
   const [sel, setSel] = useState(new Set());
   const [bulkStatus, setBulkStatus] = useState('');
   const [busy, setBusy] = useState(false);
@@ -64,6 +65,11 @@ export default function Orders() {
         <h1>Orders</h1>
         <div className="head-tools">
           <FunnelFilter value={filters.funnel} onChange={(v) => setFilter({ funnel: v })} />
+          <select className="mini-select" value={filters.risk} onChange={(e) => setFilter({ risk: e.target.value })} aria-label="Fake-order risk">
+            <option value="">All orders</option>
+            <option value="risky">Risky (check first)</option>
+            <option value="high">High risk only</option>
+          </select>
           <form className="search" onSubmit={(e) => { e.preventDefault(); load(); }}>
             <input placeholder="Phone / name / order number" value={filters.search} onChange={(e) => setFilter({ search: e.target.value })} />
             <button className="btn-primary" type="submit">Search</button>
@@ -105,6 +111,8 @@ export default function Orders() {
                 <label className="m-check" onClick={(e) => e.stopPropagation()}><input type="checkbox" checked={sel.has(o._id)} onChange={() => toggle(o._id)} aria-label={'Select order ' + o.orderNumber} /></label>
                 <span className="cell-strong">#{o.orderNumber}</span>
                 <StatusPill status={o.status} />
+                <RiskPill risk={o.risk} />
+                <CourierPill check={o.courierCheck} />
                 <span className="m-card-total">{money(o.total)}</span>
               </div>
               <div className="m-card-name">{o.customer?.name}</div>
@@ -114,6 +122,7 @@ export default function Orders() {
                 {o.variantSummary && <Pill color="#2563eb" small>{o.variantSummary}</Pill>}
                 {o.orderCall?.response && <CallResponse call={o.orderCall} />}
               </div>
+              {areaText(o) && <div className="m-card-meta"><Icon name="pin" size={14} /> <span>{areaText(o)}</span></div>}
               <div className="m-card-foot">
                 <a className="m-call" href={'tel:' + (o.customer?.phone || '')} onClick={(e) => e.stopPropagation()}><Icon name="phone" size={14} /> {o.customer?.phone}</a>
                 <span className="muted">{fmtDate(o.createdAt)}</span>
@@ -130,17 +139,18 @@ export default function Orders() {
             <thead>
               <tr>
                 <th><input type="checkbox" checked={sel.size === orders.length && orders.length > 0} onChange={toggleAll} /></th>
-                <th>Order</th>{multi && <th>Funnel</th>}<th>Name</th><th>Phone</th><th>Offer</th><th className="num">Total</th><th>Status</th><th>Courier</th><th>Source</th><th>Placed</th>
+                <th>Order</th>{multi && <th>Funnel</th>}<th>Name</th><th>Phone</th><th>Area</th><th>Offer</th><th className="num">Total</th><th>Status</th><th>Courier</th><th>Source</th><th>Placed</th>
               </tr>
             </thead>
             <tbody>
               {orders.map((o) => (
                 <tr key={o._id} className={sel.has(o._id) ? 'row-sel' : ''}>
                   <td onClick={(e) => e.stopPropagation()}><input type="checkbox" checked={sel.has(o._id)} onChange={() => toggle(o._id)} /></td>
-                  <td onClick={() => navigate('/orders/' + o._id)}><span className="cell-strong">#{o.orderNumber}</span></td>
+                  <td onClick={() => navigate('/orders/' + o._id)}><span className="cell-strong">#{o.orderNumber}</span>{((o.risk?.level && o.risk.level !== 'low') || o.courierCheck?.ok) && <div className="pill-row"><RiskPill risk={o.risk} /><CourierPill check={o.courierCheck} /></div>}</td>
                   {multi && <td>{nameOf(o.productId) ? <Pill color="#7c3aed" small>{nameOf(o.productId)}</Pill> : <span className="muted">—</span>}</td>}
                   <td onClick={() => navigate('/orders/' + o._id)}>{o.customer?.name}</td>
                   <td>{o.customer?.phone}</td>
+                  <td className="muted" style={{ fontSize: '.85rem' }}>{areaText(o) || '—'}</td>
                   <td onClick={() => navigate('/orders/' + o._id)}>
                     <div style={{ fontWeight: 600 }}>{o.offerTitle} <span className="muted">×{o.quantity}</span></div>
                     {(o.variantSummary || (o.customFields && Object.keys(o.customFields).length > 0)) && (

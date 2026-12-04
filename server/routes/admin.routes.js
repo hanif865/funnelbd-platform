@@ -1,3 +1,4 @@
+import { getGuard, updateGuard, blockOne, orderAreas } from '../controllers/risk.controller.js';
 import { getPush, subscribePush, unsubscribePush, testPush } from '../controllers/push.controller.js';
 import { Router } from 'express';
 import { requireAdmin, requireAdminToken, requireRole } from '../middlewares/auth.js';
@@ -60,6 +61,7 @@ import {
   updateGeneralSettings,
   getCourierSettings,
   updateCourierSettings,
+  getCourierRatioBalance,
   getOrderCallSettings,
   updateOrderCallSettings,
 } from '../controllers/settings.controller.js';
@@ -146,6 +148,7 @@ router.get('/dashboard', requireAdmin, getDashboard);
 // ── Orders (specific paths BEFORE :id to avoid capture) ──
 router.get('/orders', requireAdmin, listOrders);
 router.get('/orders/export', requireAdmin, exportOrders);
+router.get('/orders/areas', requireAdmin, orderAreas);
 router.patch('/orders/bulk/status', requireAdmin, bulkStatus);
 router.post('/orders/bulk/courier', requireAdmin, bulkCourier);
 router.get('/orders/:id', requireAdmin, getOrder);
@@ -229,12 +232,16 @@ router.put('/zones/:id', requireAdmin, requireRole('admin'), updateZone);
 router.delete('/zones/:id', requireAdmin, requireRole('admin'), deleteZone);
 
 // ── General settings (admin-only) ────────────────────
+router.get('/fraud-guard', requireAdmin, getGuard);
+router.put('/fraud-guard', requireAdmin, requireRole('admin'), updateGuard);
+router.post('/fraud-guard/block', requireAdmin, requireRole('admin'), blockOne);
 router.get('/settings', requireAdmin, getGeneralSettings);
 router.put('/settings', requireAdmin, requireRole('admin'), updateGeneralSettings);
 
 // ── Courier config (admin-only) ──────────────────────
 router.get('/courier', requireAdmin, requireRole('admin'), getCourierSettings);
 router.put('/courier', requireAdmin, requireRole('admin'), updateCourierSettings);
+router.get('/courier/ratio-balance', requireAdmin, requireRole('admin'), getCourierRatioBalance);
 
 // ── CRM order sync start/stop (admin-only) ───────────
 router.get('/crm', requireAdmin, requireRole('admin'), async (req, res, next) => {

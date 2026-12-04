@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import { getSettings, setSetting, getFunnelSetting, setFunnelSetting } from '../services/settings.service.js';
 import { getSmsConfig, SMS_DEFAULTS } from '../services/sms.service.js';
 import { getCourierConfig, saveCourierConfig, COURIER_DEFAULTS } from '../services/courier.service.js';
+import { getBalance as courierRatioBalance } from '../services/courierRatio.service.js';
 import { normalizeStoreInfo } from '../services/storeInfo.js';
 import { getDefaultProductId } from '../services/catalog.cache.js';
 import { ORDER_CALL_KEY, DEFAULT_TEXTS, getOrderCallConfig, normalizeOrderCall, getOrderCallStats } from '../services/orderCall.service.js';
@@ -126,7 +127,7 @@ export async function getCourierSettings(req, res, next) {
         provider: c.provider,
         steadfast: { enabled: c.steadfast.enabled, apiKey: maskKey(c.steadfast.apiKey), apiKeySet: !!c.steadfast.apiKey, secretKey: maskKey(c.steadfast.secretKey), secretKeySet: !!c.steadfast.secretKey, baseUrl: c.steadfast.baseUrl },
         pathao: { enabled: c.pathao.enabled, clientId: c.pathao.clientId, clientSecret: maskKey(c.pathao.clientSecret), clientSecretSet: !!c.pathao.clientSecret, username: c.pathao.username, password: maskKey(c.pathao.password), passwordSet: !!c.pathao.password, storeId: c.pathao.storeId, baseUrl: c.pathao.baseUrl },
-        fraudCheck: { externalEnabled: c.fraudCheck.externalEnabled, apiUrl: c.fraudCheck.apiUrl, apiKey: maskKey(c.fraudCheck.apiKey), apiKeySet: !!c.fraudCheck.apiKey },
+        fraudCheck: { externalEnabled: c.fraudCheck.externalEnabled, autoCheck: c.fraudCheck.autoCheck !== false, apiUrl: c.fraudCheck.apiUrl, apiKey: maskKey(c.fraudCheck.apiKey), apiKeySet: !!c.fraudCheck.apiKey },
       },
     });
   } catch (err) {
@@ -159,12 +160,23 @@ export async function updateCourierSettings(req, res, next) {
       },
       fraudCheck: {
         externalEnabled: !!b.fraudCheck?.externalEnabled,
-        apiUrl: (b.fraudCheck?.apiUrl ?? cur.fraudCheck.apiUrl) || '',
+        autoCheck: b.fraudCheck?.autoCheck === undefined ? cur.fraudCheck.autoCheck !== false : !!b.fraudCheck.autoCheck,
+        apiUrl: String((b.fraudCheck?.apiUrl ?? cur.fraudCheck.apiUrl) || '').trim() || COURIER_DEFAULTS.fraudCheck.apiUrl,
         apiKey: keepSecret(b.fraudCheck?.apiKey, cur.fraudCheck.apiKey),
       },
     };
     await saveCourierConfig(next_, accountId);
     return getCourierSettings(req, res, next);
+  } catch (err) {
+    next(err);
+  }
+}
+
+/** GET /api/admin/courier/ratio-balance → credits left on the SafeCommerce Courier API key. */
+export async function getCourierRatioBalance(req, res, next) {
+  try {
+    const c = await getCourierConfig(acct(req));
+    res.json(await courierRatioBalance(c.fraudCheck));
   } catch (err) {
     next(err);
   }

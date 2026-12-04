@@ -1,4 +1,6 @@
 import { notifyNewOrder } from './push.service.js';
+import { assessRisk, checkBlocked, areaOf, deviceOf } from './risk.service.js';
+import { autoCheckNewOrder } from './courierRatio.service.js';
 import { nanoid } from 'nanoid';
 import { Order, Counter, IncompleteOrder } from '../models/index.js';
 import { getSettings, getFunnelSetting } from './settings.service.js';
@@ -175,6 +177,11 @@ export async function createOrder(payload, meta = {}) {
 
   const { customer, customFields, customFieldLabels, variantSummary } = await validateFields(payload.fields, productId, accountId);
 
+  // Merchant's fake-order rules (blocked number/IP, foreign internet, per-IP
+  // limit, numbers with past cancellations). Admin-created orders skip this.
+  const device = deviceOf({ ...(payload.tracking || {}), ip: meta.ip });
+  if (!meta.skipDuplicateCheck) await checkBlocked({ accountId, phone: customer.phone, ip: meta.ip, geo: meta.geo || {}, tracking: device });
+
   // Duplicate check before we spend an order number. Admin "convert to order"
   // passes skipDuplicateCheck since the admin is deliberately creating it.
   const dup = meta.skipDuplicateCheck ? null : await findDuplicate(customer.phone, accountId);
@@ -191,8 +198,20 @@ export async function createOrder(payload, meta = {}) {
     accountId,
   });
 
-  const orderNumber = await Counter.next('orderNumber', 1001);
   const t = payload.tracking || {};
+  const fillMs = Number.isFinite(Number(t.fillMs)) && Number(t.fillMs) > 0 ? Math.min(Math.round(Number(t.fillMs)), 864e5) : null;
+  const trackingExtra = {
+    geoCountry: meta.geo?.country || '',
+    fillMs,
+    webdriver: t.webdriver === true,
+    ...device,
+  };
+  const area = areaOf(customer.address, pricing.zone?.name);
+  const risk = meta.skipDuplicateCheck
+    ? { score: 0, level: '', reasons: [] }
+    : await assessRisk({ accountId, customer, tracking: { ip: meta.ip || '', userAgent: meta.userAgent || '', ...trackingExtra }, createdAt: new Date() }).catch(() => ({ score: 0, level: '', reasons: [] }));
+
+  const orderNumber = await Counter.next('orderNumber', 1001);
 
   const order = await Order.create({
     orderNumber,
@@ -231,6 +250,7 @@ export async function createOrder(payload, meta = {}) {
       userAgent: meta.userAgent || '',
       geoCity: meta.geo?.city || '',
       geoRegion: meta.geo?.region || '',
+      ...trackingExtra,
       // Server generates the Purchase dedup id; returned to the browser so its
       // Purchase pixel fires with the same id and the platforms dedupe.
       eventId: t.eventId || meta.eventId || ('pur_' + nanoid()),
@@ -238,6 +258,8 @@ export async function createOrder(payload, meta = {}) {
       gaClientId: t.gaClientId || '',
     },
     source: meta.source || deriveSource(t),
+    area,
+    risk,
   });
 
   // The sale is now a real order, so it must not linger in the recovery
@@ -247,6 +269,9 @@ export async function createOrder(payload, meta = {}) {
   // Incomplete list and Orders at once. Fire-and-forget; never blocks the order.
   // Push "new order" to the account's phones/desktops (PWA). Never blocks.
   notifyNewOrder(order).catch(() => {});
+  // Courier-wide delivery ratio for this number (SafeCommerce Courier API), if
+  // turned on. Runs after the order is saved, so checkout never waits on it.
+  if (!meta.skipDuplicateCheck) autoCheckNewOrder(order).catch(() => {});
 
   if (customer.phone) {
     IncompleteOrder.updateMany(

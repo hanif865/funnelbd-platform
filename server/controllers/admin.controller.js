@@ -5,7 +5,9 @@ import { signAdminToken } from '../utils/jwt.js';
 import { ADMIN_COOKIE_NAME } from '../middlewares/auth.js';
 import { config } from '../config/index.js';
 import { normalizePhone } from '../utils/phone.js';
-import { sendToCourier, fraudCheck } from '../services/courier.service.js';
+import { findSameDevice } from '../services/risk.service.js';
+import { sendToCourier, fraudCheck, getCourierConfig } from '../services/courier.service.js';
+import { checkOrder as courierRatioCheck } from '../services/courierRatio.service.js';
 import { getAccountStatus } from '../services/domain.service.js';
 import { buildCourierStatusJobs } from '../services/tracking/index.js';
 import { enqueueTrackingJobs } from '../queues/tracking.queue.js';
@@ -98,6 +100,8 @@ export async function listOrders(req, res, next) {
     if (funnel && mongoose.isValidObjectId(funnel)) filter.productId = new mongoose.Types.ObjectId(funnel);
     if (status && ORDER_STATUSES.includes(status)) filter.status = status;
     if (source) filter.source = source;
+    if (req.query.risk === 'high') filter['risk.level'] = 'high';
+    else if (req.query.risk === 'risky') filter['risk.level'] = { $in: ['high', 'medium'] };
     if (dateFrom || dateTo) {
       filter.createdAt = {};
       if (dateFrom) filter.createdAt.$gte = new Date(dateFrom);
@@ -155,7 +159,8 @@ export async function getOrder(req, res, next) {
       .select('orderNumber status total createdAt')
       .lean();
 
-    res.json({ order, phoneHistory: history });
+    const sameDevice = await findSameDevice({ accountId, tracking: order.tracking, excludeId: order._id, days: 90, at: new Date(), limit: 30 });
+    res.json({ order, phoneHistory: history, sameDevice });
   } catch (err) {
     next(err);
   }
@@ -226,9 +231,19 @@ export async function sendCourier(req, res, next) {
 export async function fraudCheckOrder(req, res, next) {
   try {
     const accountId = acct(req);
-    const order = await Order.findOne({ _id: req.params.id, accountId }).select('customer.phone').lean();
+    const order = await Order.findOne({ _id: req.params.id, accountId }).select('customer.phone risk courierCheck').lean();
     if (!order) return res.status(404).json({ error: 'Order not found.' });
-    res.json(await fraudCheck(order.customer.phone, accountId));
+    const out = await fraudCheck(order.customer.phone, accountId);
+    // Courier-wide ratio (SafeCommerce Courier API) when connected. Uses one credit.
+    const cfg = (await getCourierConfig(accountId)).fraudCheck;
+    if (cfg.externalEnabled && cfg.apiKey) {
+      const r = await courierRatioCheck(order, accountId, { cfg });
+      out.courier = r?.check || null;
+      out.order = r?.order || null;
+    } else {
+      out.courier = { ok: false, code: 'NOT_CONNECTED', error: 'Courier ratio check is not connected — add your API key in Settings → Courier.' };
+    }
+    res.json(out);
   } catch (err) {
     next(err);
   }

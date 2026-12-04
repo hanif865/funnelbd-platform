@@ -19,7 +19,9 @@ export const COURIER_DEFAULTS = {
     enabled: false, clientId: '', clientSecret: '', username: '', password: '',
     storeId: '', baseUrl: 'https://api-hermes.pathao.com',
   },
-  fraudCheck: { externalEnabled: false, apiUrl: '', apiKey: '' },
+  // SafeCommerce Courier ratio API (see courierRatio.service). autoCheck: check
+  // every new order once (costs one credit each).
+  fraudCheck: { externalEnabled: false, apiUrl: 'https://courier.safecommerce.net/api/v1/check', apiKey: '', autoCheck: true },
 };
 
 export async function getCourierConfig(accountId = null) {
@@ -122,7 +124,8 @@ export async function sendToCourier(order) {
 
 /**
  * Fraud signal for a phone. Internal: our own delivered vs returned/cancelled
- * history. Optional: an external courier fraud API if configured.
+ * history. The courier-wide ratio (SafeCommerce Courier API) is separate:
+ * courierRatio.service.
  */
 export async function fraudCheck(phone, accountId = null) {
   const norm = toLocal(phone);
@@ -138,24 +141,11 @@ export async function fraudCheck(phone, accountId = null) {
 
   const internal = { totalOrders: total, delivered, failed, successRate };
 
-  // Optional external fraud API.
-  let external = null;
-  const cfg = await getCourierConfig(accountId);
-  if (cfg.fraudCheck.externalEnabled && cfg.fraudCheck.apiUrl) {
-    try {
-      const url = cfg.fraudCheck.apiUrl + (cfg.fraudCheck.apiUrl.includes('?') ? '&' : '?') + 'phone=' + encodeURIComponent(norm);
-      const res = await fetch(url, { headers: cfg.fraudCheck.apiKey ? { Authorization: 'Bearer ' + cfg.fraudCheck.apiKey } : {} });
-      external = await res.json().catch(() => ({ error: 'invalid response' }));
-    } catch (e) {
-      external = { error: e.message };
-    }
-  }
-
   // Simple risk verdict from internal signal.
   let verdict = 'unknown';
   if (successRate !== null) verdict = successRate >= 80 ? 'good' : successRate >= 50 ? 'caution' : 'risky';
 
-  return { phone: norm, verdict, internal, external, history: orders };
+  return { phone: norm, verdict, internal, history: orders };
 }
 
 export default { getCourierConfig, saveCourierConfig, sendToCourier, fraudCheck };

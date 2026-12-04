@@ -5,6 +5,17 @@ import { STATUSES, fmtDate, money, fieldLabel } from '../constants.js';
 import { StatusPill, CallResponse, Pill, Notice } from '../components/ui.jsx';
 import Icon from '../components/Icon.jsx';
 import { useFunnel } from '../funnel.jsx';
+import { useAuth } from '../auth.jsx';
+import { RiskPill, RISK_COLOR, RISK_LABEL, cap, ratioColor } from '../risk.jsx';
+
+/** "Android · CPH2579 · Facebook app" from a user agent. */
+function deviceOf(ua = '') {
+  const app = /FBAN|FBAV|FB_IAB/.test(ua) ? 'Facebook app' : /Instagram/.test(ua) ? 'Instagram app' : '';
+  const m = ua.match(/Android [\d.]+; ([^;)]+?)(?: Build|\))/);
+  const dev = m ? 'Android · ' + m[1].trim() : /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad'
+    : /Windows/.test(ua) ? 'Windows computer' : /Macintosh/.test(ua) ? 'Mac computer' : /Linux|CrOS/.test(ua) ? 'Linux computer' : '';
+  return [dev || 'Unknown device', app].filter(Boolean).join(' · ');
+}
 
 function waLink(phone) {
   const digits = String(phone || '').replace(/\D/g, '');
@@ -27,6 +38,36 @@ function callResult(c) {
   return 'No answer';
 }
 
+/** Courier-wide delivery history for this number (SafeCommerce Courier API). */
+function CourierRatio({ check, fresh }) {
+  // A failed re-check keeps the earlier good result; show the error under it.
+  const err = fresh && !fresh.ok ? fresh.error : (check && !check.ok && check.error) || '';
+  if (!check?.ok) return err ? <Notice type="err">{err}</Notice> : null;
+  const settled = check.delivered + check.cancelled;
+  return (
+    <div className="ratio-box" style={{ '--c': ratioColor(check.ratio) }}>
+      <div className="ratio-head">
+        <div className="ratio-big">{check.total ? (check.ratio ?? '—') + '%' : 'New'}</div>
+        <div>
+          <b>{check.badge || (check.total ? 'Courier delivery ratio' : 'No parcels on record')}</b>
+          <div className="muted">{check.total ? `${check.delivered} delivered · ${check.cancelled} cancelled · ${check.total} parcels (all couriers)` : 'No courier has delivered to this number before.'}</div>
+        </div>
+      </div>
+      {settled > 0 && <div className="ratio-bar"><span style={{ width: Math.round((check.delivered / settled) * 100) + '%' }} /></div>}
+      {check.couriers?.length > 0 && (
+        <div className="ratio-couriers">
+          {check.couriers.map((c) => (
+            <div key={c.name} className="kv"><span>{cap(c.name)}</span><b>{c.total ? `${c.delivered}/${c.total} · ${c.ratio ?? Math.round((c.delivered / Math.max(1, c.delivered + c.cancelled)) * 100)}%` : '—'}</b></div>
+          ))}
+        </div>
+      )}
+      {check.advice && <p className="ratio-advice">{check.advice}</p>}
+      <div className="muted ratio-foot">Checked {fmtDate(check.checkedAt)}{check.remaining != null && ` · ${check.remaining} checks left`}</div>
+      {err && <Notice type="err">{err}</Notice>}
+    </div>
+  );
+}
+
 export default function OrderDetail() {
   const { id } = useParams();
   const { nameOf, multi } = useFunnel();
@@ -37,12 +78,18 @@ export default function OrderDetail() {
   const [busy, setBusy] = useState(false);
   const [fraud, setFraud] = useState(null);
   const [courierMsg, setCourierMsg] = useState(null);
+  const [guard, setGuard] = useState(null);
+  const [sameDevice, setSameDevice] = useState([]);
+  const [blockMsg, setBlockMsg] = useState(null);
+  const { admin } = useAuth();
+  const isAdmin = admin?.role === 'admin';
 
   const load = useCallback(async () => {
     try {
       const res = await api('/orders/' + id);
       setOrder(res.order);
       setHistory(res.phoneHistory || []);
+      setSameDevice(res.sameDevice || []);
     } catch (err) {
       setError(err.message);
     }
@@ -50,7 +97,17 @@ export default function OrderDetail() {
 
   useEffect(() => {
     load();
+    api('/fraud-guard').then((r) => setGuard(r.guard)).catch(() => {});
   }, [load]);
+
+  async function block(kind, value, blocked) {
+    setBlockMsg(null);
+    try {
+      const r = await api('/fraud-guard/block', { method: 'POST', body: { [kind]: value, blocked } });
+      setGuard(r.guard);
+      setBlockMsg({ ok: true, text: blocked ? `Blocked — new orders from this ${{ ip: 'IP', phone: 'number', device: 'device' }[kind]} will be refused.` : 'Unblocked.' });
+    } catch (e) { setBlockMsg({ ok: false, text: e.message }); }
+  }
 
   async function changeStatus(status) {
     setBusy(true);
@@ -66,7 +123,11 @@ export default function OrderDetail() {
 
   async function runFraud() {
     setBusy(true);
-    try { setFraud(await api('/orders/' + id + '/fraud')); }
+    try {
+      const r = await api('/orders/' + id + '/fraud');
+      setFraud(r);
+      if (r.order) setOrder((o) => ({ ...o, courierCheck: r.order.courierCheck, risk: r.order.risk }));
+    }
     catch (e) { setError(e.message); }
     finally { setBusy(false); }
   }
@@ -96,6 +157,11 @@ export default function OrderDetail() {
   if (error) return <p className="err">{error}</p>;
   if (!order) return <p className="muted">Loading…</p>;
 
+  // Same tokens the server blocks on (hardware only together with its network).
+  const tr = order.tracking || {};
+  const devicePayload = { deviceId: tr.deviceId, fpBrowser: tr.fpBrowser, fpDevice: tr.fpDevice, net: tr.net, ip: tr.ip };
+  const devTokens = [tr.deviceId && 'd:' + tr.deviceId, tr.fpBrowser && tr.net && 'b:' + tr.fpBrowser + '@' + tr.net, tr.fpDevice && tr.net && 'h:' + tr.fpDevice + '@' + tr.net].filter(Boolean);
+
   return (
     <div className="detail">
       <div className="page-head">
@@ -103,6 +169,7 @@ export default function OrderDetail() {
           Order #{order.orderNumber}{' '}
           <StatusPill status={order.status} />
           <CallResponse call={order.orderCall} small={false} />
+          <RiskPill risk={order.risk} />
           {multi && nameOf(order.productId) && (
             <Pill color="#7c3aed" small>{nameOf(order.productId)}</Pill>
           )}
@@ -134,6 +201,60 @@ export default function OrderDetail() {
             <a className="btn-outline" href={'tel:' + order.customer.phone}><Icon name="phone" size={16} /> Call</a>
             <a className="btn-outline" href={waLink(order.customer.phone)} target="_blank" rel="noreferrer"><Icon name="chat" size={16} /> WhatsApp</a>
           </div>
+
+          <h3 style={{ marginTop: 20 }}>Location &amp; fake-order check</h3>
+          {order.risk?.level ? (
+            <div className="risk-box" style={{ '--c': RISK_COLOR[order.risk.level] }}>
+              <b>{RISK_LABEL[order.risk.level]} · score {order.risk.score}/100</b>
+              {order.risk.reasons?.length > 0
+                ? <ul>{order.risk.reasons.map((r) => <li key={r}>{r}</li>)}</ul>
+                : <p className="muted" style={{ margin: '4px 0 0' }}>Nothing suspicious found.</p>}
+            </div>
+          ) : <p className="muted" style={{ marginTop: 0 }}>Not scored (older order).</p>}
+          <div className="kv"><span>Area (from address)</span><b>{order.area?.district ? cap(order.area.district) + (order.area.division ? ', ' + cap(order.area.division) + ' division' : '') : '— no district in address'}</b></div>
+          <div className="kv"><span>Internet location (IP)</span><b>{[order.tracking?.geoCity, order.tracking?.geoRegion].filter(Boolean).map(cap).join(', ') || '—'}{order.tracking?.geoCountry && order.tracking.geoCountry !== 'bd' ? ` · ${order.tracking.geoCountry.toUpperCase()} ⚠️` : ''}</b></div>
+          {order.area?.division && order.tracking?.geoRegion && order.area.division !== order.tracking.geoRegion && (
+            <p className="muted" style={{ margin: '0 0 6px', fontSize: '.8rem' }}>Address and internet are in different divisions. Mobile data often shows the operator’s city, so this alone is not proof.</p>
+          )}
+          <div className="kv"><span>Device</span><b>{deviceOf(order.tracking?.userAgent)}</b></div>
+          {devTokens.length > 0 && (
+            <div className="kv"><span>Device code</span><b style={{ fontFamily: 'monospace', fontSize: '.8rem' }}>{(order.tracking.fpDevice || order.tracking.deviceId).slice(0, 8).toUpperCase()}</b></div>
+          )}
+          {devTokens.length > 0 && (
+            <div className="same-device">
+              <b>{sameDevice.length ? `Other orders from this device (${sameDevice.length})` : 'No other orders from this device'}</b>
+              {sameDevice.length > 0 && (
+                <ul>
+                  {sameDevice.map((x) => (
+                    <li key={x._id}>
+                      <Link to={'/orders/' + x._id}>#{x.orderNumber}</Link> <StatusPill status={x.status} />
+                      <span className={x.phone !== order.customer.phone ? 'err-text' : 'muted'}> {x.name} · {x.phone}</span>
+                      <span className="muted"> · {x.how}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+          <div className="kv"><span>Came from an ad click</span><b>{order.tracking?.fbclid || order.tracking?.gclid || order.tracking?.ttclid ? 'Yes' : 'No'}</b></div>
+          {typeof order.tracking?.fillMs === 'number' && order.tracking.fillMs > 0 && (
+            <div className="kv"><span>Time to fill the form</span><b>{Math.round(order.tracking.fillMs / 1000)} s</b></div>
+          )}
+          <div className="kv"><span>IP address</span><b style={{ fontFamily: 'monospace', fontSize: '.8rem', wordBreak: 'break-all' }}>{order.tracking?.ip || '—'}</b></div>
+          {isAdmin && guard && (
+            <div className="quick-actions">
+              {devTokens.length > 0 && (devTokens.some((x) => guard.blockedDevices?.includes(x))
+                ? <button className="btn-ghost" onClick={() => block('device', devicePayload, false)}>Unblock device</button>
+                : <button className="btn-ghost danger" onClick={() => block('device', devicePayload, true)}><Icon name="ban" size={16} /> Block this device</button>)}
+              {guard.blockedPhones.includes(order.customer.phone)
+                ? <button className="btn-ghost" onClick={() => block('phone', order.customer.phone, false)}>Unblock number</button>
+                : <button className="btn-ghost danger" onClick={() => block('phone', order.customer.phone, true)}><Icon name="ban" size={16} /> Block this number</button>}
+              {order.tracking?.ip && (guard.blockedIps.includes(order.tracking.ip)
+                ? <button className="btn-ghost" onClick={() => block('ip', order.tracking.ip, false)}>Unblock IP</button>
+                : <button className="btn-ghost danger" onClick={() => block('ip', order.tracking.ip, true)}><Icon name="ban" size={16} /> Block this IP</button>)}
+            </div>
+          )}
+          {blockMsg && <Notice type={blockMsg.ok ? 'ok' : 'err'}>{blockMsg.text}</Notice>}
 
           <h3 style={{ marginTop: 20 }}>Order</h3>
           <div className="kv">
@@ -215,12 +336,13 @@ export default function OrderDetail() {
             ) : (
               <button className="btn-outline" disabled={busy} onClick={toCourier}><Icon name="truck" size={16} /> Send to courier</button>
             )}
-            <button className="btn-ghost" disabled={busy} onClick={runFraud}><Icon name="shield" size={16} /> Fraud check</button>
+            <button className="btn-ghost" disabled={busy} onClick={runFraud}><Icon name="shield" size={16} /> {busy ? 'Checking…' : order.courierCheck?.ok ? 'Check again' : 'Fraud check'}</button>
           </div>
           {courierMsg && <Notice type={courierMsg.ok ? 'ok' : 'err'}>{courierMsg.text}</Notice>}
+          <CourierRatio check={order.courierCheck} fresh={fraud?.courier} />
           {fraud && (
             <div className={'fraud-result ' + fraud.verdict}>
-              <b>Fraud signal: {FRAUD_VERDICT[fraud.verdict] || fraud.verdict}</b>
+              <b>Your own store: {FRAUD_VERDICT[fraud.verdict] || fraud.verdict}</b>
               <div className="muted">
                 {fraud.internal.totalOrders} orders · {fraud.internal.delivered} delivered · {fraud.internal.failed} failed
                 {fraud.internal.successRate != null && ` · ${fraud.internal.successRate}% success rate`}

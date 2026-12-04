@@ -85,6 +85,66 @@ function CrmSyncCard() {
   );
 }
 
+// ─── Fake-order protection (blocking rules) ──────────────
+function FraudGuardCard() {
+  const [g, setG] = useState(null);
+  const [def, setDef] = useState('');
+  const [phones, setPhones] = useState('');
+  const [ips, setIps] = useState('');
+  const [msg, setMsg] = useState(null);
+  const [busy, setBusy] = useState(false);
+  function fill(guard) { setG(guard); setPhones(guard.blockedPhones.join('\n')); setIps(guard.blockedIps.join('\n')); }
+  useEffect(() => { api('/fraud-guard').then((r) => { fill(r.guard); setDef(r.defaultMessage); }).catch(() => {}); }, []);
+  async function save() {
+    setBusy(true); setMsg(null);
+    try {
+      const r = await api('/fraud-guard', { method: 'PUT', body: { ...g, blockedPhones: phones, blockedIps: ips } });
+      fill(r.guard); setMsg({ ok: true, text: 'Saved.' });
+    } catch (e) { setMsg({ ok: false, text: e.message }); } finally { setBusy(false); }
+  }
+  if (!g) return null;
+  const set = (patch) => setG((x) => ({ ...x, ...patch }));
+  return (
+    <div className="card">
+      <h3><Icon name="shield" size={17} /> Fake-order protection <span className="muted" style={{ fontWeight: 400, fontSize: '.8rem' }}>· shared across funnels</span></h3>
+      <p className="muted" style={{ marginTop: 0 }}>Every new order gets a risk score (see the order page). The rules below go further: a matching checkout is refused with the message below, and no order is created.</p>
+      <div className="two-col">
+        <div className="fld">
+          <label>Max orders from one IP in 24 hours <span className="muted">(0 = no limit)</span></label>
+          <input type="number" min="0" max="100" value={g.maxPerIp} onChange={(e) => set({ maxPerIp: Number(e.target.value) || 0 })} />
+          <small className="muted">Mobile data can share one IP among many people — 3 or more is safe.</small>
+        </div>
+        <div className="fld">
+          <label>Block a number after this many cancelled / returned orders <span className="muted">(0 = off)</span></label>
+          <input type="number" min="0" max="20" value={g.autoBlockFailed} onChange={(e) => set({ autoBlockFailed: Number(e.target.value) || 0 })} />
+        </div>
+      </div>
+      <div className="two-col">
+        <div className="fld">
+          <label>Max orders from one device in 24 hours <span className="muted">(0 = no limit)</span></label>
+          <input type="number" min="0" max="100" value={g.maxPerDevice} onChange={(e) => set({ maxPerDevice: Number(e.target.value) || 0 })} />
+          <small className="muted">Counts the same phone even in incognito mode or another browser.</small>
+        </div>
+        <div className="fld">
+          <label>Blocked devices</label>
+          <div className="btn-row" style={{ alignItems: 'center' }}>
+            <b>{(g.blockedDevices || []).length ? (g.blockedDevices || []).length + ' fingerprint codes' : 'None'}</b>
+            {(g.blockedDevices || []).length > 0 && <button type="button" className="btn-ghost sm danger" onClick={() => set({ blockedDevices: [] })}>Unblock all</button>}
+          </div>
+          <small className="muted">Block a device from its order page. Save after “Unblock all”.</small>
+        </div>
+      </div>
+      <label className="cbx"><input type="checkbox" checked={g.blockForeign} onChange={(e) => set({ blockForeign: e.target.checked })} /> Refuse orders from internet outside Bangladesh (VPN / foreign IP)</label>
+      <div className="two-col" style={{ marginTop: 10 }}>
+        <div className="fld"><label>Blocked numbers <span className="muted">(one per line)</span></label><textarea rows={4} value={phones} onChange={(e) => setPhones(e.target.value)} placeholder="01XXXXXXXXX" /></div>
+        <div className="fld"><label>Blocked IPs <span className="muted">(one per line)</span></label><textarea rows={4} value={ips} onChange={(e) => setIps(e.target.value)} /></div>
+      </div>
+      <div className="fld"><label>Message shown to a blocked customer</label><textarea rows={2} value={g.message} placeholder={def} onChange={(e) => set({ message: e.target.value })} /></div>
+      <div className="save-bar"><button className="btn-primary" onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save protection rules'}</button>{msg && <Notice type={msg.ok ? 'ok' : 'err'}>{msg.text}</Notice>}</div>
+    </div>
+  );
+}
+
 // ─── General ─────────────────────────────────────────────
 function GeneralTab() {
   const fapi = useFunnelApi();
@@ -115,6 +175,7 @@ function GeneralTab() {
         <div className="fld" style={{ marginTop: 8 }}><label>Hours</label><input type="number" value={s.duplicateCooldown.hours} onChange={(e) => upd('duplicateCooldown', { hours: Number(e.target.value) || 0 })} /></div>
         <div className="fld"><label>Blocked-customer message</label><textarea rows={2} value={s.duplicateCooldown.message} onChange={(e) => upd('duplicateCooldown', { message: e.target.value })} /></div>
       </div>
+      <FraudGuardCard />
       <div className="card">
         <h3>Store info <span className="muted" style={{ fontWeight: 400, fontSize: '.8rem' }}>· for {current?.name || 'this funnel'}</span></h3>
         <StorePhones phones={s.storeInfo.phones || []} onChange={(phones) => upd('storeInfo', { phones })} />
@@ -191,16 +252,35 @@ function CourierTab() {
         </div>
       </div>
       <div className="card">
-        <h3>External fraud check (optional)</h3>
-        <p className="muted" style={{ marginTop: 0 }}>Even when off, the fraud signal still works from your own order history.</p>
-        <label className="cbx"><input type="checkbox" checked={c.fraudCheck.externalEnabled} onChange={(e) => upd('fraudCheck', { externalEnabled: e.target.checked })} /> External API enabled</label>
+        <h3>Courier ratio check (SafeCommerce Courier)</h3>
+        <p className="muted" style={{ marginTop: 0 }}>Shows how many parcels this number received or refused across Steadfast, Pathao, RedX and Paperfly, and adds it to the order's risk score. Each check uses one credit.</p>
+        <div><label className="cbx"><input type="checkbox" checked={c.fraudCheck.externalEnabled} onChange={(e) => upd('fraudCheck', { externalEnabled: e.target.checked })} /> Connected</label></div>
+        <div><label className="cbx"><input type="checkbox" checked={c.fraudCheck.autoCheck !== false} disabled={!c.fraudCheck.externalEnabled} onChange={(e) => upd('fraudCheck', { autoCheck: e.target.checked })} /> Check every new order automatically</label></div>
         <div className="two-col" style={{ marginTop: 8 }}>
-          <div className="fld"><label>API URL</label><input value={c.fraudCheck.apiUrl} onChange={(e) => upd('fraudCheck', { apiUrl: e.target.value })} /></div>
-          <div className="fld"><label>API Key {c.fraudCheck.apiKeySet && <span className="ok-text">✓</span>}</label><input type="password" placeholder={c.fraudCheck.apiKeySet ? '••••' : ''} onChange={(e) => upd('fraudCheck', { apiKey: e.target.value })} /></div>
+          <div className="fld"><label>API Key {c.fraudCheck.apiKeySet && <span className="ok-text">✓</span>}</label><input type="password" autoComplete="off" placeholder={c.fraudCheck.apiKeySet ? '•••• (saved)' : 'crc_live_…'} onChange={(e) => upd('fraudCheck', { apiKey: e.target.value })} /></div>
+          <div className="fld"><label>API URL</label><input value={c.fraudCheck.apiUrl} placeholder="https://courier.safecommerce.net/api/v1/check" onChange={(e) => upd('fraudCheck', { apiUrl: e.target.value })} /></div>
         </div>
+        {c.fraudCheck.apiKeySet && <RatioBalance />}
       </div>
       <div className="save-bar sticky-save"><button className="btn-primary" onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>{msg && <Notice type="ok">{msg}</Notice>}</div>
     </div>
+  );
+}
+
+/** Credits left on the saved courier-ratio API key. */
+function RatioBalance() {
+  const [b, setB] = useState(null);
+  useEffect(() => { api('/courier/ratio-balance').then(setB).catch((e) => setB({ ok: false, error: e.message })); }, []);
+  if (!b) return <p className="muted" style={{ marginBottom: 0 }}>Checking credits…</p>;
+  if (!b.ok) return <Notice type="err">{b.error}</Notice>;
+  const period = { day: 'today', daily: 'today', month: 'this month', monthly: 'this month' }[b.limitPeriod] || b.limitPeriod;
+  return (
+    <p className="muted" style={{ marginBottom: 0 }}>
+      <b style={{ color: b.remaining > 0 ? 'var(--ok)' : 'var(--err, #dc2626)' }}>{b.remaining ?? '—'}</b> of {b.limit ?? '—'} checks left{period ? ' ' + period : ''}
+      {b.resetsAt && ` · resets ${new Date(b.resetsAt).toLocaleDateString()}`}
+      {b.expiresAt && ` · key valid until ${new Date(b.expiresAt).toLocaleDateString()}`}
+      {b.status && b.status !== 'active' && ` · status: ${b.status}`}
+    </p>
   );
 }
 

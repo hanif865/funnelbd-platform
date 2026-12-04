@@ -10,6 +10,7 @@ import {
   OrderValidationError,
   DuplicateOrderError,
 } from '../services/order.service.js';
+import { BlockedOrderError } from '../services/risk.service.js';
 import { checkoutSchema, draftSchema } from '../validation/checkout.js';
 import { normalizePhone, isValidBDPhone } from '../utils/phone.js';
 import { getTrackingConfig, toPublicConfig } from '../services/tracking/config.js';
@@ -249,6 +250,10 @@ export async function submitCheckout(req, res, next) {
       eventId: order.tracking.eventId,
     });
   } catch (err) {
+    if (err instanceof BlockedOrderError) {
+      // Same polite shape as a duplicate: the page shows the message, no order.
+      return res.status(200).json({ ok: false, duplicate: true, blocked: true, message: err.message });
+    }
     if (err instanceof DuplicateOrderError) {
       return res.status(200).json({
         ok: false,

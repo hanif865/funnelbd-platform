@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import { Order, IncompleteOrder, DailyStat } from '../models/index.js';
 import { dhakaStartOf as startOf, dhakaYmd, DHAKA_TZ, DHAKA_OFFSET_MS } from '../utils/time.js';
+import { aggregateAreas } from '../services/risk.service.js';
 
 /** Orders + revenue in [from, to). Revenue excludes cancelled/returned. */
 async function rangeStats(from, to, base = {}) {
@@ -233,7 +234,7 @@ async function rangeReport({ key, from, to }, orderMatch, statMatch, sectionLabe
   const sum = (cond) => ({ $sum: { $cond: [cond, 1, 0] } });
   const hourly = span <= 2 * DAY_MS;
 
-  const [cur, prev, visits, prevVisits, statusAgg, callAgg, sources, offers, seriesAgg, incTotal, incConverted, recent] = await Promise.all([
+  const [cur, prev, visits, prevVisits, statusAgg, callAgg, sources, offers, seriesAgg, incTotal, incConverted, recent, areas, riskAgg] = await Promise.all([
     rangeStats(from, to, orderMatch),
     rangeStats(prevFrom, from, orderMatch),
     visitStats(statMatch, from, to),
@@ -266,7 +267,9 @@ async function rangeReport({ key, from, to }, orderMatch, statMatch, sectionLabe
     ]),
     IncompleteOrder.countDocuments({ ...orderMatch, createdAt: { $gte: from, $lt: to } }),
     IncompleteOrder.countDocuments({ ...orderMatch, createdAt: { $gte: from, $lt: to }, status: 'converted' }),
-    Order.find(inRange).sort({ createdAt: -1 }).limit(8).select('orderNumber customer.name customer.phone total status source createdAt orderCall.response').lean(),
+    Order.find(inRange).sort({ createdAt: -1 }).limit(8).select('orderNumber customer.name customer.phone total status source createdAt orderCall.response risk').lean(),
+    aggregateAreas(inRange, 12),
+    Order.aggregate([{ $match: inRange }, { $group: { _id: '$risk.level', count: { $sum: 1 } } }]),
   ]);
 
   // Chart buckets: hours for a 1-2 day range, days otherwise (with visitors per day).
@@ -299,6 +302,8 @@ async function rangeReport({ key, from, to }, orderMatch, statMatch, sectionLabe
   const prevConv = pct(prev.orders, prevVisits.visitors);
   return {
     key,
+    areas,
+    risk: Object.fromEntries(riskAgg.map((x) => [x._id || 'unscored', x.count])),
     from: dhakaYmd(from),
     to: dhakaYmd(new Date(to.getTime() - 1)),
     granularity: hourly ? 'hour' : 'day',

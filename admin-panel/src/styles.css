@@ -330,9 +330,26 @@ textarea { resize: vertical; }
 
 /* ── Fraud + courier ─────────────────────────────────── */
 .courier-box { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.ratio-box { margin-top: 12px; padding: 12px 14px; border-radius: var(--radius); border: 1px solid color-mix(in srgb, var(--c) 35%, #e2e8f0); background: color-mix(in srgb, var(--c) 6%, #fff); }
+.ratio-head { display: flex; gap: 12px; align-items: center; }
+.ratio-big { font-size: 1.7rem; font-weight: 800; color: var(--c); min-width: 70px; text-align: center; line-height: 1; }
+.ratio-bar { height: 7px; border-radius: 99px; background: #fee2e2; margin: 10px 0 6px; overflow: hidden; }
+.ratio-bar span { display: block; height: 100%; background: #16a34a; border-radius: 99px; }
+.ratio-couriers { margin-top: 6px; }
+.ratio-couriers .kv { padding: 4px 0; }
+.ratio-advice { margin: 8px 0 0; font-size: .88rem; }
+.ratio-foot { font-size: .78rem; margin-top: 6px; }
 .fraud-result { margin-top: 12px; padding: 11px 13px; border-radius: var(--radius); border-left: 4px solid #94a3b8; background: #f8fafc; }
 .fraud-result.good { border-color: var(--ok); background: #ecfdf5; }
 .fraud-result.caution { border-color: var(--warn); background: #fffbeb; }
+.risk-box { margin: 0 0 12px; padding: 10px 13px; border-radius: var(--radius); border: 1px solid color-mix(in srgb, var(--c) 35%, transparent); background: color-mix(in srgb, var(--c) 7%, #fff); }
+.risk-box > b { color: var(--c); }
+.risk-box ul { margin: 6px 0 0; padding-left: 18px; font-size: .88rem; }
+.risk-box li { margin: 2px 0; }
+.same-device { margin: 4px 0 10px; padding: 9px 12px; border-radius: var(--radius); background: var(--bg, #f8fafc); border: 1px solid var(--line); font-size: .88rem; }
+.same-device ul { margin: 6px 0 0; padding: 0; list-style: none; }
+.same-device li { padding: 4px 0; border-top: 1px dashed var(--line); }
+.same-device li:first-child { border-top: 0; }
 .fraud-result.risky { border-color: var(--danger); background: #fef2f2; }
 
 /* ── System status ───────────────────────────────────── */

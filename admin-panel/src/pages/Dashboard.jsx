@@ -5,6 +5,7 @@ import { fmtDate, money, num, STATUSES, STATUS_MAP } from '../constants.js';
 import { Pill, StatusPill, Empty, CallResponse } from '../components/ui.jsx';
 import { useFunnel } from '../funnel.jsx';
 import Icon from '../components/Icon.jsx';
+import { cap } from '../risk.jsx';
 
 const RANGES = [
   { key: 'today', label: 'Today' },
@@ -194,6 +195,8 @@ function Report({ r, prevLabel }) {
           )}
         </div>
       </div>
+
+      <AreasCard areas={r.areas || []} risk={r.risk || {}} />
 
       <Sections sections={r.sections} />
 
@@ -487,6 +490,47 @@ function Chart({ series, hourly }) {
         {h ? <span className="chart-hover">{label(h)}: <b>{plural(h.orders, 'order')}</b> · <b>{money(h.revenue)}</b>{h.visitors != null ? ` · ${num(h.visitors)} visitors` : ''}</span>
           : empty ? <span className="muted">No orders in this period</span> : <span className="muted">Hover a bar for details</span>}
       </div>
+    </div>
+  );
+}
+
+/** Where orders come from (district in the address, else the IP's city) + fake-order risk. */
+function AreasCard({ areas, risk }) {
+  const max = Math.max(1, ...areas.map((a) => a.orders));
+  const high = risk.high || 0;
+  const medium = risk.medium || 0;
+  return (
+    <div className="card">
+      <div className="card-head">
+        <h3>Orders by area</h3>
+        <span className="muted">
+          {high > 0 && <span className="err-text">{plural(high, 'high-risk order')}</span>}
+          {high > 0 && medium > 0 && ' · '}
+          {medium > 0 && <span style={{ color: '#d97706' }}>{medium} to check</span>}
+        </span>
+      </div>
+      {areas.length === 0 ? <Empty>No orders in this period.</Empty> : (
+        <ul className="bar-list">
+          {areas.map((a) => {
+            const name = a.district ? cap(a.district) + (a.division && a.division !== a.district ? ', ' + cap(a.division) : '') : 'Unknown area';
+            const failRate = a.delivered + a.failed ? Math.round((a.failed / (a.delivered + a.failed)) * 100) : null;
+            return (
+              <li key={a.district + '|' + a.division}>
+                <div className="bar-list-top">
+                  <span>{name}{a.byIp === a.orders && a.district ? <small className="muted"> (by IP)</small> : null}</span>
+                  <b>
+                    {plural(a.orders, 'order')}
+                    {a.failed > 0 && <small className="err-text"> · {a.failed} cancelled/returned{failRate != null ? ` (${failRate}%)` : ''}</small>}
+                    {a.risky > 0 && <small style={{ color: '#d97706' }}> · {a.risky} risky</small>}
+                  </b>
+                </div>
+                <span className="meter"><span style={{ width: `${(a.orders / max) * 100}%`, background: '#0ea5e9' }} /></span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <p className="muted" style={{ margin: '10px 0 0', fontSize: '.8rem' }}>Area comes from the district written in the address; when there is none, from the internet (IP) location — mobile data often shows the operator’s city.</p>
     </div>
   );
 }

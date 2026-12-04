@@ -433,6 +433,86 @@
     };
   }
 
+  // Anti-fake hint: when the shopper first touched the form (a person takes
+  // a while to type name/phone/address; a bot fills it instantly).
+  function markFormStart(e) {
+    if (state.formStart || !e.target || !e.target.closest || !e.target.closest('#orderForm')) return;
+    state.formStart = Date.now();
+  }
+  document.addEventListener('focusin', markFormStart, true);
+  document.addEventListener('input', markFormStart, true);
+
+  // ── Device fingerprint (fake-order protection) ──
+  // deviceId: a random id kept on this device (cookie + localStorage).
+  // fpBrowser: canvas + browser traits → same browser even in incognito or
+  //   after clearing cookies. fpDevice: screen, GPU, cores, timezone, OS →
+  //   the same phone across browsers (the server pairs it with the network).
+  // Only hashes leave the browser; nothing personal is read.
+  function hash53(str) {
+    var h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+    for (var i = 0; i < str.length; i++) {
+      var ch = str.charCodeAt(i);
+      h1 = Math.imul(h1 ^ ch, 2654435761);
+      h2 = Math.imul(h2 ^ ch, 1597334677);
+    }
+    h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+    h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+    return ('00000000' + (h2 >>> 0).toString(16)).slice(-8) + ('00000000' + (h1 >>> 0).toString(16)).slice(-8);
+  }
+  function deviceIdOf() {
+    var KEY = 'sc_did', id = '';
+    try { id = localStorage.getItem(KEY) || ''; } catch (e) {}
+    if (!/^[a-f0-9]{16,40}$/.test(id)) {
+      var m = document.cookie.match('(?:^|; )' + KEY + '=([a-f0-9]{16,40})');
+      id = m ? m[1] : '';
+    }
+    if (!id) {
+      var b = new Uint8Array(12);
+      try { crypto.getRandomValues(b); } catch (e) { for (var i = 0; i < b.length; i++) b[i] = Math.floor(Math.random() * 256); }
+      for (var j = 0; j < b.length; j++) id += ('0' + b[j].toString(16)).slice(-2);
+    }
+    try { localStorage.setItem(KEY, id); } catch (e) {}
+    document.cookie = KEY + '=' + id + '; path=/; max-age=' + 3600 * 24 * 400 + '; SameSite=Lax';
+    return id;
+  }
+  function gpuOf() {
+    try {
+      var gl = document.createElement('canvas').getContext('webgl') || document.createElement('canvas').getContext('experimental-webgl');
+      if (!gl) return '';
+      var ext = gl.getExtension('WEBGL_debug_renderer_info');
+      var v = ext ? gl.getParameter(ext.UNMASKED_VENDOR_WEBGL) : gl.getParameter(gl.VENDOR);
+      var r = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
+      return v + '~' + r + '~' + gl.getParameter(gl.MAX_TEXTURE_SIZE);
+    } catch (e) { return ''; }
+  }
+  function canvasOf() {
+    try {
+      var c = document.createElement('canvas'); c.width = 240; c.height = 60;
+      var x = c.getContext('2d');
+      x.textBaseline = 'top'; x.font = '16px Arial'; x.fillStyle = '#f60'; x.fillRect(100, 1, 62, 20);
+      x.fillStyle = '#069'; x.fillText('SafeCommerce অর্ডার 😃', 2, 15);
+      x.fillStyle = 'rgba(102,204,0,0.7)'; x.fillText('SafeCommerce অর্ডার 😃', 4, 17);
+      x.beginPath(); x.arc(50, 40, 18, 0, Math.PI * 2); x.stroke();
+      return hash53(c.toDataURL());
+    } catch (e) { return ''; }
+  }
+  var FP = null;
+  function fingerprint() {
+    if (FP) return FP;
+    var s = window.screen || {};
+    var ua = navigator.userAgent || '';
+    var os = /Android/.test(ua) ? 'android' : /iPhone|iPad|iPod/.test(ua) ? 'ios' : /Windows/.test(ua) ? 'win' : /Mac OS/.test(ua) ? 'mac' : /Linux|CrOS/.test(ua) ? 'linux' : 'other';
+    var tz = ''; try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) {}
+    var w = s.width || 0, h = s.height || 0;
+    var hw = [Math.min(w, h), Math.max(w, h), s.colorDepth || 0, Math.round((window.devicePixelRatio || 1) * 100),
+      navigator.hardwareConcurrency || 0, navigator.maxTouchPoints || 0, tz, os, gpuOf()].join('|');
+    var br = [hw, canvasOf(), ua, (navigator.languages || []).join(','), navigator.language || '', (navigator.plugins || []).length].join('|');
+    FP = { deviceId: deviceIdOf(), fpDevice: hash53(hw), fpBrowser: hash53(br) };
+    return FP;
+  }
+  // Compute early (idle) so submit stays instant.
+  try { (window.requestIdleCallback || setTimeout)(function () { fingerprint(); }, 1500); } catch (e) {}
+
   // ── Submit ──
   function onSubmit(e) {
     e.preventDefault();
@@ -446,7 +526,10 @@
       deliveryZoneId: state.zoneId,
       discount: state.discount || 0,
       fields: fields,
-      tracking: readTracking(),
+      tracking: Object.assign(readTracking(), {
+        fillMs: state.formStart ? Date.now() - state.formStart : 0,
+        webdriver: navigator.webdriver === true,
+      }, (function () { try { return fingerprint(); } catch (e) { return {}; } })()),
     };
 
     if (btn) { btn.disabled = true; btn.classList.add('loading'); }

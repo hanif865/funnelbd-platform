@@ -21,6 +21,12 @@ export const trackingSchema = z
     adsetId: z.string().max(200).optional().default(''),
     gaClientId: z.string().max(100).optional().default(''),
     eventId: z.string().max(100).optional().default(''),
+    // Anti-bot hints from the browser (time spent on the form, automation flag).
+    fillMs: z.coerce.number().min(0).max(86400000).optional(),
+    webdriver: z.boolean().optional(),
+    deviceId: z.string().regex(/^[a-f0-9]{8,40}$/).optional().catch(undefined),
+    fpBrowser: z.string().regex(/^[a-f0-9]{8,40}$/).optional().catch(undefined),
+    fpDevice: z.string().regex(/^[a-f0-9]{8,40}$/).optional().catch(undefined),
     utm: z
       .object({
         source: z.string().max(200).optional().default(''),

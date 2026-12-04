@@ -102,7 +102,7 @@ export async function notifyNewOrder(order) {
     if (order.productId) product = (await Product.findById(order.productId).select('name').lean())?.name || '';
     const what = [order.offerTitle, product].filter(Boolean)[0] || '';
     return await sendToAccount(order.accountId, {
-      title: `🛒 New order #${order.orderNumber} · ${taka(order.total)}`,
+      title: `${order.risk?.level === 'high' ? '⚠️ Risky order' : '🛒 New order'} #${order.orderNumber} · ${taka(order.total)}`,
       body: [order.customer?.name, what, order.deliveryZoneName].filter(Boolean).join(' · ').slice(0, 180),
       url: `/admin/orders/${order._id}`,
       tag: `order-${order._id}`,
